@@ -1,0 +1,52 @@
+"""Mutant runs for tests/ (NORMS 5.1): patch a module, run the named test, restore, print the outcome.
+Run from the repo root: PYTHONPATH=. python -m tests.mutants_run | tee tests/mutants_run.log"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MUTANTS = [
+    ("R1", "dfloat11/decoder_v2.py", "    return (cum[0] | (cum[1] << 4)).astype(np.uint16)",
+     "    return (cum[0]).astype(np.uint16)", "tests.test_reference"),
+    ("R2", "dfloat11/decoder_v2.py", "    ok &= length <= bits\n", "    ok &= length <= 16\n", "tests.test_reference"),
+    ("R3", "dfloat11/decoder_v2.py", "    table = syms | (used << lsh) | (count << (lsh + 4))",
+     "    table = syms | (used << lsh) | ((count + 1) << (lsh + 4))", "tests.test_reference"),
+    ("D1", "dfloat11/dfloat11.py", "    if _decoder == 'v2':\n        decoder_v2.decode_unit",
+     "    if False:\n        decoder_v2.decode_unit", "tests.test_dispatch"),
+    ("D2", "dfloat11/dfloat11.py", "decoder_v2.decode_unit(module, reconstructed.data_ptr(), n_elements)",
+     "decoder_v2.decode_unit(module, reconstructed.data_ptr(), n_bytes)", "tests.test_dispatch"),
+    ("D3", "dfloat11/dfloat11.py", "    if name not in DECODERS:\n        raise ValueError",
+     "    if False:\n        raise ValueError", "tests.test_dispatch"),
+]
+
+
+def run(test):
+    r = subprocess.run([sys.executable, "-m", "unittest", test], check=False, cwd=ROOT, capture_output=True,
+                       text=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
+    lines = [ln for ln in r.stderr.splitlines() if ln.startswith(("FAIL:", "ERROR:", "OK", "FAILED", "AssertionError"))]
+    return lines[-3:] or r.stderr.splitlines()[-2:]
+
+
+def main():
+    for tag, rel, old, new, test in MUTANTS:
+        p = ROOT / rel
+        src = p.read_text()
+        if src.count(old) != 1:
+            print(f"{tag}: pattern not found exactly once in {rel}")
+            continue
+        p.write_text(src.replace(old, new))
+        try:
+            out = run(test)
+        finally:
+            p.write_text(src)
+            for pyc in (ROOT / rel).parent.glob("__pycache__/*.pyc"):
+                pyc.unlink()
+        print(f"{tag} ({rel}: {old.strip()[:50]!r} -> {new.strip()[:40]!r}) {test}")
+        for ln in out:
+            print("    " + ln)
+    print("restored:", " | ".join(run(t)[-1] for t in ("tests.test_reference", "tests.test_dispatch")))
+
+
+if __name__ == "__main__":
+    main()

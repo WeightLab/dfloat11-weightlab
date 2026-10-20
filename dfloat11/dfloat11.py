@@ -33,11 +33,30 @@ from huggingface_hub import snapshot_download
 from safetensors.torch import load_file, save_file
 
 from .dfloat11_utils import get_codec, get_32bit_codec, get_luts, encode_weights
+from . import decoder_v2
 
 
 # Load CUDA kernel for custom DFloat11 tensor decoding
 ptx_path = str(files("dfloat11") / "decode.ptx")
 _decode = cp.RawModule(path=ptx_path).get_function('decode')
+
+# Which kernel decodes the units during inference: 'v2' (decoder_v2.df11_decode_fast2, the default) or 'official'
+# (decode.ptx above). Chosen by set_decoder(), DFloat11Model.from_pretrained(decoder=...) or the environment
+# variable DFLOAT11_DECODER. compress_model's check of its own output always uses the official kernel.
+DECODERS = ('v2', 'official')
+_decoder = os.environ.get('DFLOAT11_DECODER', 'v2')
+
+
+def set_decoder(name: str) -> None:
+    """Selects the decoder for every unit decoded from now on: 'v2' or 'official'."""
+    global _decoder
+    if name not in DECODERS:
+        raise ValueError(f"decoder must be one of {DECODERS}, got {name!r}")
+    _decoder = name
+
+
+def get_decoder() -> str:
+    return _decoder
 
 
 # Define constants
@@ -121,6 +140,10 @@ def _decode_unit(module, threads_per_block, bytes_per_thread):
 
     # Get output tensor for reconstructed weights
     reconstructed = TensorManager.allocate_bfloat16(device, n_elements)
+
+    if _decoder == 'v2':
+        decoder_v2.decode_unit(module, reconstructed.data_ptr(), n_elements)
+        return reconstructed
 
     # Configure CUDA grid dimensions for the kernel launch
     blocks_per_grid = (int(math.ceil(n_bytes / (threads_per_block[0] * bytes_per_thread))), )
@@ -689,11 +712,12 @@ class DFloat11Model:
         pin_memory: bool = True,
         from_single_file: bool = False,
         pattern_dict: Optional[dict[str, list[str]]] = None,
+        decoder: Optional[str] = None,
         **kwargs,
     ):
         """
         Load a model with DFloat11 compressed weights from local path or Hugging Face Hub.
-        
+
         Args:
             dfloat11_model_name_or_path: Local path or HF Hub model name
             device: Target device for the model
@@ -706,11 +730,15 @@ class DFloat11Model:
             pin_memory: Enables memory-pinning/page-locking when using CPU offloading
             from_single_file: Whether to load a single safetensors file
             pattern_dict: Dictionary mapping regex patterns to submodule lists
+            decoder: kernel that decodes the units, 'v2' (default) or 'official' (see `set_decoder`)
             **kwargs: Additional arguments passed to AutoModelForCausalLM.from_config
             
         Returns:
             Model with DFloat11 compressed weights configured for on-the-fly decompression
         """
+        if decoder is not None:
+            set_decoder(decoder)
+
         # Resolve model path, downloading from HF Hub if needed
         if from_single_file:
             if os.path.isfile(dfloat11_model_name_or_path):
@@ -815,6 +843,7 @@ class DFloat11Model:
         cpu_offload: bool = False,
         cpu_offload_blocks: Optional[int] = None,
         pin_memory: bool = True,
+        decoder: Optional[str] = None,
     ):
         return cls.from_pretrained(
             dfloat11_model_name_or_path=dfloat11_model_path,
@@ -827,6 +856,7 @@ class DFloat11Model:
             pin_memory=pin_memory,
             from_single_file=True,
             pattern_dict=pattern_dict,
+            decoder=decoder,
         )
 
 

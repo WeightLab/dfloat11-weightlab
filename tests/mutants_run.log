@@ -1,0 +1,23 @@
+R1 (dfloat11/decoder_v2.py: 'return (cum[0] | (cum[1] << 4)).astype(np.uint16)' -> 'return (cum[0]).astype(np.uint16)') tests.test_reference
+    FAIL: test_every_window_with_multi_code_tables (tests.test_reference.LargeExponents.test_every_window_with_multi_code_tables)
+    AssertionError: Lists differ: [129,[77 chars]29, 130, 129, 129, 131, 129, 131, 131, 130, 129, 129] != [129,[77 chars]29, 130, 129, 129, 131, 129, 131, 131, 130, 129, 129, 129, 128]
+    FAILED (failures=1)
+R2 (dfloat11/decoder_v2.py: 'ok &= length <= bits' -> 'ok &= length <= 16') tests.test_reference
+    OK
+R3 (dfloat11/decoder_v2.py: 'table = syms | (used << lsh) | (count << (lsh + 4)' -> 'table = syms | (used << lsh) | ((count +') tests.test_reference
+    FAIL: test_every_window_with_multi_code_tables (tests.test_reference.LargeExponents.test_every_window_with_multi_code_tables)
+    AssertionError: Lists differ: [129, 127, 130, 130, 129, 128, 128, 128, 128, 127, 129, 1[68 chars] 130] != [129, 127, 130, 71, 130, 129, 128, 70, 128, 128, 128, 70,[103 chars], 71]
+    FAILED (failures=1)
+D1 (dfloat11/dfloat11.py: "if _decoder == 'v2':\n        decoder_v2.decode_uni" -> 'if False:\n        decoder_v2.decode_unit') tests.test_dispatch
+    FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
+    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 581618880, 4, 4000, 3000])] != []
+    FAILED (failures=1)
+D2 (dfloat11/dfloat11.py: 'decoder_v2.decode_unit(module, reconstructed.data_' -> 'decoder_v2.decode_unit(module, reconstru') tests.test_dispatch
+    FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
+    AssertionError: Lists differ: [(nam[421 chars]ect at 0x72c6ce3fc590>, shared_mem_size=777), 832896256, 4000)] != [(nam[421 chars]ect at 0x72c6ce3fc590>, shared_mem_size=777), 832896256, 3000)]
+    FAILED (failures=1)
+D3 (dfloat11/dfloat11.py: 'if name not in DECODERS:\n        raise ValueError' -> 'if False:\n        raise ValueError') tests.test_dispatch
+    FAIL: test_set_decoder_validates (tests.test_dispatch.Dispatch.test_set_decoder_validates)
+    AssertionError: ValueError not raised
+    FAILED (failures=1)
+restored: OK | OK

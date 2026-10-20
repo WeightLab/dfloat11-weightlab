@@ -1,0 +1,28 @@
+# Changelog
+
+All changes relative to LeanModels/DFloat11 at commit 4577338 ("Add CUDA kernel", dfloat11 0.5.0). Dates are absolute.
+Evidence lives in WeightLab/df11-kernels (private as of 2026-10-20) and in `tests/`.
+
+## 0.5.0+weightlab.1 (2026-10-20)
+
+- Repository created from the fork branch `fix/transformers-compat` (commits 33b25b8, 0b1bfc5, 18c2c9d, 54821e2 of
+  2026-09-27/28) with the full upstream history; the fork's README note replaced by the "What changed" section.
+- Loader: transformers 4.52+ and 5.x compatibility, MoE fused experts, fail instead of partial load (2026-09-27/28;
+  checked on the 20 official releases and 5 models on GPU, df11-kernels/cuda/results/{transformers5,dfloat11_fix,
+  dfloat11_fix2,pr43}).
+- Loader: `gaps` padded by 8 zero bytes so `decode.cu`'s read past the buffer stays inside the allocation
+  (2026-09-28; the fault was seen once on an L40S with Mistral-Nemo layer 21; bound computed for the 20 releases in
+  df11-kernels/cuda/results/dfloat11_fix/gaps_bound.txt).
+- Decoder: `dfloat11/decoder_v2.py`, `df11_decode_fast2` (df11-kernels, 2026-09-27/28) integrated as the default,
+  selectable with `decoder=` / `set_decoder` / `DFLOAT11_DECODER`; launch arguments cached per unit. Not yet run on a
+  GPU in this integrated form (2026-10-20).
+- Tests: `tests/` (CPU): reference decoder vs source on a synthetic unit, multi-code tables vs reference window by
+  window, decoder dispatch with stand-ins; mutants in `tests/MUTANTS.md`.
+- `setup.py`: version `0.5.0+weightlab.1`; NOTICE added; NORMS.md and REPORTING.md as in the sibling repositories.
+
+## Not included (and why)
+
+- The fused DF11 decode + matvec kernels of df11-kernels: exact, but 1.85-3.07x slower than cuBLAS on the GPUs
+  tested (2026-09-28), so not useful to ship.
+- The Intel OpenCL DF11 decoder (df11-kernels/intel): a separate runtime, not a cupy kernel; could become an optional
+  backend later.

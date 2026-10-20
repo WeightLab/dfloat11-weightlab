@@ -1,9 +1,41 @@
 # DFloat11: Lossless Compression of LLMs and Diffusion Models for Efficient GPU Inference
 
-> **This branch (`fix/transformers-compat`) of a fork:** the changes on it, on top of
-> LeanModels/DFloat11, are AI-built and human-directed: Claude Code (Anthropic) did most
-> of the coding, debugging and test runs; the fork's owner chose what to build and
-> measure. The rest of this repository is LeanModels' original work.
+> **WeightLab's DFloat11.** This repository is LeanModels/DFloat11 (Apache-2.0, at its commit 4577338 of
+> 2025-11-24) carried on independently: the same package name, file format, compressor and loader API, plus the fixes and
+> the faster decoder listed under [What changed](#what-changed). It is not a fork on GitHub and sends nothing
+> upstream; whoever wants it can clone it. The changes are AI-built and human-directed: Claude Code (Anthropic) did
+> most of the coding, debugging and test runs; the author chose what to build and measure, and decides what is
+> published. The rest of this file is LeanModels' README, kept as documentation of the format and the API.
+
+## What changed
+
+Relative to LeanModels/DFloat11 at 4577338 (`CHANGELOG.md` has the dates and the evidence for each item):
+
+1. **Loads with transformers 4.52+ and 5.x**, including MoE checkpoints with fused experts (transformers 5), through
+   the library's own checkpoint renamings; fails with a `ValueError` instead of loading a model partially when a
+   tensor cannot be placed (`dfloat11/dfloat11.py`, `load_and_replace_tensors`). Checked on the 20 official DFloat11
+   releases (meta-device load) and on GPU for Qwen3-0.6B, Qwen3-8B, DeepSeek-R1-Distill-Llama-8B,
+   Mistral-Nemo-Instruct-2407 and Phi-4-reasoning-plus: same tokens as `dfloat11` 0.5.0 on transformers 4.57.
+2. **Bounded `gaps` read.** `decode.cu` reads one byte past the `gaps` buffer for the last threads; when the buffer
+   ends at the end of its memory segment that read faults (seen once, Mistral-Nemo layer 21 on an L40S). The loader
+   pads `gaps` with 8 zero bytes; the byte read never changes a decoded value.
+3. **A faster decoder, `dfloat11/decoder_v2.py`** (`df11_decode_fast2` from WeightLab/df11-kernels, MIT), the
+   default; `decoder="official"` or `DFLOAT11_DECODER=official` selects `decode.ptx`. Same weights bit for bit as
+   `decode.ptx` on the five models above; its speed depends on the GPU: Qwen3-8B 1.57x the official kernel on an
+   RTX 3090, 1.26x per generated token on an A40, 0.96x on an L40S (measured as a patch of `dfloat11` 0.5.0,
+   df11-kernels/cuda/README.md "Tested on"). The kernel is compiled at run time by cupy (NVRTC); it also compiles with
+   hiprtc for AMD (32-lane shuffles), untested on AMD datacenter GPUs. The launch arguments are cached per unit.
+4. **Tests on the CPU** (`python -m unittest discover tests`): the CPU reference of `decode.cu` against the source
+   weights of a synthetic unit, the multi-code tables of the decoder against that reference window by window, and
+   the decoder selection with stand-ins for cupy. Mutants in `tests/MUTANTS.md`.
+
+**Status, 2026-10-20:** the integrated form of item 3 (inside this package rather than as a patch) has not run on a
+GPU yet; the kernel and the launch path are the ones measured in df11-kernels. First GPU session pending.
+
+Compressing: [df11pack](https://github.com/WeightLab/df11pack) writes the same files from a BF16 checkpoint without a
+GPU; `compress_model` here is the original compressor.
+
+---
 
 [![PyPI version](https://img.shields.io/pypi/v/dfloat11.svg?color=blue)](https://pypi.org/project/dfloat11/)
 [![arXiv](https://img.shields.io/badge/arXiv-2504.11651-b31b1b.svg)](https://arxiv.org/abs/2504.11651)

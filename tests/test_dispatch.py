@@ -1,0 +1,89 @@
+"""CPU test of the decoder selection in dfloat11.py, with stand-ins for cupy (no GPU here) and dahuffman: 'v2' routes
+one unit to decoder_v2.decode_unit with the unit, the output pointer and the element count; 'official' launches
+decode.ptx with its nine arguments in decode.cu's order; set_decoder rejects other names; the environment variable sets
+the default. The decoding itself is checked on a GPU (README, "Tested on").
+
+Mutants (tests/MUTANTS.md): D1 _decode_unit ignores _decoder (always official); D2 v2 branch passes n_bytes instead
+of n_elements; D3 set_decoder does not validate.
+
+    python -m unittest tests.test_dispatch
+"""
+import importlib
+import os
+import sys
+import types
+import unittest
+
+from . import _stubs
+
+
+class Dispatch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.official = _stubs.install()
+        if cls.official is None:
+            raise unittest.SkipTest("a real cupy is installed; this test needs the stand-in (run it without a GPU)")
+        os.environ["DFLOAT11_DECODER"] = "official"
+        for m in [k for k in sys.modules if k.startswith("dfloat11")]:
+            del sys.modules[m]
+        cls.D = importlib.import_module("dfloat11.dfloat11")
+        cls.v2 = importlib.import_module("dfloat11.decoder_v2")
+
+    def _unit(self):
+        import torch
+
+        class Buf:
+            def __init__(self, n, ptr, shape=None):
+                self._n, self._ptr, self.shape = n, ptr, shape or (n,)
+                self.device = torch.device("cpu")
+
+            def numel(self):
+                return self._n
+
+            def data_ptr(self):
+                return self._ptr
+
+        u = types.SimpleNamespace(
+            luts=Buf(1024, 0x100, (4, 256)), encoded_exponent=Buf(4000, 0x200), sign_mantissa=Buf(3000, 0x300),
+            output_positions=Buf(2, 0x400), gaps=Buf(2508, 0x500), shared_mem_size=777,
+        )
+        return u
+
+    def test_env_sets_default(self):
+        self.assertEqual(self.D.get_decoder(), "official")
+
+    def test_set_decoder_validates(self):
+        with self.assertRaises(ValueError):
+            self.D.set_decoder("v3")
+        self.D.set_decoder("v2")
+        self.assertEqual(self.D.get_decoder(), "v2")
+
+    def test_official_launch_arguments(self):
+        self.D.set_decoder("official")
+        u = self._unit()
+        self.official.clear()
+        out = self.D._decode_unit(u, (512,), 8)
+        self.assertEqual(out.numel(), 3000)
+        (grid, block, shared, args), = self.official
+        self.assertEqual((grid, block, shared), ((1,), (512,), 777))  # ceil(4000 / 4096) blocks
+        self.assertEqual(args[:5], [0x100, 0x200, 0x300, 0x400, 0x500])
+        self.assertEqual(args[6:], [4, 4000, 3000])  # n_luts, n_bytes, n_elements
+        self.assertEqual(args[5], out.data_ptr())
+
+    def test_v2_routes_to_decoder_v2(self):
+        calls = []
+        saved = self.v2.decode_unit
+        self.v2.decode_unit = lambda module, out_ptr, n_elements, bits=11: calls.append((module, out_ptr, n_elements))
+        try:
+            self.D.set_decoder("v2")
+            u = self._unit()
+            self.official.clear()
+            out = self.D._decode_unit(u, (512,), 8)
+        finally:
+            self.v2.decode_unit = saved
+        self.assertEqual(self.official, [])
+        self.assertEqual(calls, [(u, out.data_ptr(), 3000)])
+
+
+if __name__ == "__main__":
+    unittest.main()
