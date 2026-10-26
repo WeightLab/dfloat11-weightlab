@@ -3,6 +3,14 @@
 All changes relative to LeanModels/DFloat11 at commit 4577338 ("Add CUDA kernel", dfloat11 0.5.0). Dates are absolute.
 Evidence lives in WeightLab/df11-kernels (private as of 2026-10-20) and in `tests/`.
 
+## Unreleased
+
+- 2026-10-26: first GPU run of this package with the v2 decoder integrated: GTX 1050 Ti (compute capability 6.1),
+  Qwen3-0.6B, transformers 5.17.0. Same 128 tokens with `decoder="v2"` and `decoder="official"`, 28/28 compressed
+  modules the same bits, mutant (every gap read as 0) caught on 28/28; kernel alone 1.90x `decode.ptx`
+  (df11-kernels/cuda/results/gtx1050ti/SESSION.md).
+- `decoder_v2.py`: a duplicated `import numpy as np` and an unused `import math` removed.
+
 ## 0.5.0+weightlab.1 (2026-10-20)
 
 - Repository created from the fork branch `fix/transformers-compat` (commits 33b25b8, 0b1bfc5, 18c2c9d, 54821e2 of
@@ -14,8 +22,8 @@ Evidence lives in WeightLab/df11-kernels (private as of 2026-10-20) and in `test
   (2026-09-28; the fault was seen once on an L40S with Mistral-Nemo layer 21; bound computed for the 20 releases in
   df11-kernels/cuda/results/dfloat11_fix/gaps_bound.txt).
 - Decoder: `dfloat11/decoder_v2.py`, `df11_decode_fast2` (df11-kernels, 2026-09-27/28) integrated as the default,
-  selectable with `decoder=` / `set_decoder` / `DFLOAT11_DECODER`; launch arguments cached per unit. Not yet run on a
-  GPU in this integrated form (2026-10-20).
+  selectable with `decoder=` / `set_decoder` / `DFLOAT11_DECODER`; launch arguments cached per unit. ~~Not yet run on a
+  GPU in this integrated form (2026-10-20).~~ First GPU run 2026-10-26 (GTX 1050 Ti, Qwen3-0.6B; see below).
 - Tests: `tests/` (CPU): reference decoder vs source on a synthetic unit, multi-code tables vs reference window by
   window, decoder dispatch with stand-ins; mutants in `tests/MUTANTS.md`.
 - `setup.py`: version `0.5.0+weightlab.1`; NOTICE added; NORMS.md and REPORTING.md as in the sibling repositories.

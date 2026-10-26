@@ -9,18 +9,15 @@ Phi-4-reasoning-plus, RTX 3090 / A40 / L40S, as a patch of dfloat11 0.5.0: df11-
 What differs from decode.cu: up to three codes per lookup of `bits` bits (multi_lut) in both passes, DF11's own
 tables for longer codes; a warp-shuffle prefix sum instead of a scan in shared memory; sign/mantissa bytes read in a
 coalesced write-out, four weights per 8-byte store. Its speed against decode.ptx depends on the GPU (1.57x on an
-RTX 3090, 1.26x per token on an A40, 0.96x on an L40S, Qwen3-8B). The grouping is the format's: one thread per
+RTX 3090, 1.26x per token on an A40, 0.96x on an L40S, Qwen3-8B; 1.90x on a GTX 1050 Ti, Qwen3-0.6B). The grouping is the format's: one thread per
 8-byte window, 512 windows per block, the block's first output at output_positions[block]. The `gaps` read of
 decode.cu one byte past the array is bounded here (n_gaps).
 
 The per-module tables (multi_lut, multi_lut_prefix) are built on the host on first use and kept on the module with the
 launch arguments, keyed by the buffers' addresses, so a unit that moves rebuilds them.
 """
-import math
 
 import cupy as cp
-import numpy as np
-
 import numpy as np
 
 FAST_BITS = 12

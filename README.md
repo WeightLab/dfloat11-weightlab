@@ -23,14 +23,20 @@ Relative to LeanModels/DFloat11 at 4577338 (`CHANGELOG.md` has the dates and the
    default; `decoder="official"` or `DFLOAT11_DECODER=official` selects `decode.ptx`. Same weights bit for bit as
    `decode.ptx` on the five models above; its speed depends on the GPU: Qwen3-8B 1.57x the official kernel on an
    RTX 3090, 1.26x per generated token on an A40, 0.96x on an L40S (measured as a patch of `dfloat11` 0.5.0,
-   df11-kernels/cuda/README.md "Tested on"). The kernel is compiled at run time by cupy (NVRTC); it also compiles with
+   df11-kernels/cuda/README.md "Tested on"); Qwen3-0.6B 1.90x on a GTX 1050 Ti (kernel alone, 2026-10-26). The kernel is compiled at run time by cupy (NVRTC); it also compiles with
    hiprtc for AMD (32-lane shuffles), untested on AMD datacenter GPUs. The launch arguments are cached per unit.
 4. **Tests on the CPU** (`python -m unittest discover tests`): the CPU reference of `decode.cu` against the source
    weights of a synthetic unit, the multi-code tables of the decoder against that reference window by window, and
    the decoder selection with stand-ins for cupy. Mutants in `tests/MUTANTS.md`.
 
-**Status, 2026-10-20:** the integrated form of item 3 (inside this package rather than as a patch) has not run on a
-GPU yet; the kernel and the launch path are the ones measured in df11-kernels. First GPU session pending.
+~~**Status, 2026-10-20:** the integrated form of item 3 (inside this package rather than as a patch) has not run on a
+GPU yet; the kernel and the launch path are the ones measured in df11-kernels. First GPU session pending.~~
+
+**Status, 2026-10-26:** the integrated form has run on one GPU, a GTX 1050 Ti (compute capability 6.1), with
+Qwen3-0.6B and transformers 5.17.0: the same 128 generated tokens with `decoder="v2"` and `decoder="official"`, all 28
+compressed modules the same bits, a mutant caught; the kernel alone 1.90x the official kernel on that GPU
+(df11-kernels/cuda/results/gtx1050ti/SESSION.md). Not yet run on a datacenter GPU in this form; why the speed ratio
+differs between GPUs: df11-kernels/cuda/SPEED_ACROSS_GPUS.md.
 
 Compressing: [df11pack](https://github.com/WeightLab/df11pack) writes the same files from a BF16 checkpoint without a
 GPU; `compress_model` here is the original compressor.
