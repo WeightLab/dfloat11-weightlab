@@ -27,3 +27,11 @@ The mutant is equivalent on this test data; kept here as a record, not as a test
 | I1 | `words_be` without the byte swap | test_words_be | FAIL: arrays differ |
 | I2 | `_decode_unit` ignores idx8 units | test_idx8_unit_routes_to_idx8_decoder | ERROR: the unit reaches the DF11 path, which needs `output_positions` |
 | I3 | `prepare_unit` converts the GPU buffer even when the unit is offloaded | test_prepare_converts_the_offloaded_copy | FAIL: 10 != 20 |
+| U1 | every tensor without a module is an error again | test_extra_tensor_ignored_when_all_weights_load, test_tied_weight_counts_as_loaded | ERROR: ValueError raised |
+| U2 | unloaded model weights never found | test_extra_tensor_with_an_unloaded_weight_is_an_error | FAIL: ValueError not raised |
+| U3 | a DFloat11 unit's tensor without a module only reported | test_df11_tensor_without_module_is_an_error | FAIL: ValueError not raised |
+| U4 | the shared-storage (tied weight) check dropped | test_tied_weight_counts_as_loaded | ERROR: ValueError raised |
+
+U1-U4 test tests/test_unexpected.py (the loader change of 2026-10-26 on branch idx8). Not rerun for that change:
+df11-kernels' `dfloat11_fix/run_mutants.py` and `release_load_check.py` (the transformers loading cases), whose
+scratch models were not kept.

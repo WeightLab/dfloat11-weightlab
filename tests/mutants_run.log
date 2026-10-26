@@ -10,11 +10,11 @@ R3 (dfloat11/decoder_v2.py: 'table = syms | (used << lsh) | (count << (lsh + 4)'
     FAILED (failures=1)
 D1 (dfloat11/dfloat11.py: "if _decoder == 'v2':\n        decoder_v2.decode_uni" -> 'if False:\n        decoder_v2.decode_unit') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 649896256, 4, 4000, 3000])] != []
+    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 610010112, 4, 4000, 3000])] != []
     FAILED (failures=1)
 D2 (dfloat11/dfloat11.py: 'decoder_v2.decode_unit(module, reconstructed.data_' -> 'decoder_v2.decode_unit(module, reconstru') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [(nam[421 chars]ect at 0x7f9d43db8410>, shared_mem_size=777), 528501248, 4000)] != [(nam[421 chars]ect at 0x7f9d43db8410>, shared_mem_size=777), 528501248, 3000)]
+    AssertionError: Lists differ: [(nam[422 chars]ct at 0x7bdedd5fc650>, shared_mem_size=777), 1000366592, 4000)] != [(nam[422 chars]ct at 0x7bdedd5fc650>, shared_mem_size=777), 1000366592, 3000)]
     FAILED (failures=1)
 D3 (dfloat11/dfloat11.py: 'if name not in DECODERS:\n        raise ValueError' -> 'if False:\n        raise ValueError') tests.test_dispatch
     FAIL: test_set_decoder_validates (tests.test_dispatch.Dispatch.test_set_decoder_validates)
@@ -31,4 +31,19 @@ I3 (dfloat11/decoder_idx8.py: "if 'encoded_exponent' in off:" -> 'if False:') te
     FAIL: test_prepare_converts_the_offloaded_copy (tests.test_idx8.Idx8.test_prepare_converts_the_offloaded_copy)
     AssertionError: 10 != 20
     FAILED (failures=1)
+U1 (dfloat11/dfloat11.py: 'if not_loaded:\n            problems +=' -> 'if True:\n            problems +=') tests.test_unexpected
+    ERROR: test_extra_tensor_ignored_when_all_weights_load (tests.test_unexpected.Unexpected.test_extra_tensor_ignored_when_all_weights_load)
+    ERROR: test_tied_weight_counts_as_loaded (tests.test_unexpected.Unexpected.test_tied_weight_counts_as_loaded)
+    FAILED (errors=2)
+U2 (dfloat11/dfloat11.py: 'not_loaded = [k for k, t in state.items()' -> 'not_loaded = [k for k, t in {}.items()') tests.test_unexpected
+    FAIL: test_extra_tensor_with_an_unloaded_weight_is_an_error (tests.test_unexpected.Unexpected.test_extra_tensor_with_an_unloaded_weight_is_an_error)
+    AssertionError: ValueError not raised
+    FAILED (failures=1)
+U3 (dfloat11/dfloat11.py: '(problems if parts[-1] in df11_suffixes else unexp' -> '(unexpected)') tests.test_unexpected
+    FAIL: test_df11_tensor_without_module_is_an_error (tests.test_unexpected.Unexpected.test_df11_tensor_without_module_is_an_error)
+    AssertionError: ValueError not raised
+    FAILED (failures=1)
+U4 (dfloat11/dfloat11.py: 'and not (t.data_ptr() and t.data_ptr() in loaded_p' -> ']') tests.test_unexpected
+    ERROR: test_tied_weight_counts_as_loaded (tests.test_unexpected.Unexpected.test_tied_weight_counts_as_loaded)
+    FAILED (errors=1)
 restored: OK | OK

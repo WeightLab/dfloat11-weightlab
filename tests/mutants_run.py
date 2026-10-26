@@ -24,6 +24,13 @@ MUTANTS = [
     ("I2", "dfloat11/dfloat11.py", "    if decoder_idx8.is_idx8(module):  # an idx8 unit",
      "    if False:  # an idx8 unit", "tests.test_idx8"),
     ("I3", "dfloat11/decoder_idx8.py", "    if 'encoded_exponent' in off:", "    if False:", "tests.test_idx8"),
+    ("U1", "dfloat11/dfloat11.py", "        if not_loaded:\n            problems +=", "        if True:\n            problems +=",
+     "tests.test_unexpected"),
+    ("U2", "dfloat11/dfloat11.py", "        not_loaded = [k for k, t in state.items()", "        not_loaded = [k for k, t in {}.items()",
+     "tests.test_unexpected"),
+    ("U3", "dfloat11/dfloat11.py", "(problems if parts[-1] in df11_suffixes else unexpected)", "(unexpected)",
+     "tests.test_unexpected"),
+    ("U4", "dfloat11/dfloat11.py", " and not (t.data_ptr() and t.data_ptr() in loaded_ptrs)]", "]", "tests.test_unexpected"),
 ]
 
 

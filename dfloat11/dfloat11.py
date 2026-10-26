@@ -480,6 +480,8 @@ def load_and_replace_tensors(
                      *decoder_idx8.FIELDS)
     unit_names = {}  # DFloat11 unit name in the checkpoint -> its name in the model
     problems = []
+    unexpected = []  # plain (not DFloat11) tensors whose module the model does not have
+    loaded = set()   # model state-dict names filled from the checkpoint
 
     def rename_tensor(tensor_name):
         """The tensor's name in the model. The name of a DFloat11 buffer is its unit's
@@ -557,6 +559,7 @@ def load_and_replace_tensors(
                     param = dict(model.named_parameters())[tensor_name]
                     if param.shape == tensor_value.shape:
                         param.data.copy_(tensor_value)
+                        loaded.add(tensor_name)
                     else:
                         problems.append(f"{checkpoint_name}: shape {tuple(tensor_value.shape)} in the checkpoint, {tuple(param.shape)} in the model")
                 else:
@@ -564,6 +567,7 @@ def load_and_replace_tensors(
                     buffer = dict(model.named_buffers())[tensor_name]
                     if buffer.shape == tensor_value.shape:
                         buffer.copy_(tensor_value)
+                        loaded.add(tensor_name)
                     else:
                         problems.append(f"{checkpoint_name}: shape {tuple(tensor_value.shape)} in the checkpoint, {tuple(buffer.shape)} in the model")
             else:
@@ -576,7 +580,8 @@ def load_and_replace_tensors(
                     if hasattr(module, part):
                         module = getattr(module, part)
                     else:
-                        problems.append(f"{checkpoint_name}: no module '{'.'.join(parts[:i + 1])}' in the model")
+                        entry = f"{checkpoint_name}: no module '{'.'.join(parts[:i + 1])}' in the model"
+                        (problems if parts[-1] in df11_suffixes else unexpected).append(entry)
                         break
                 else:
                     if parts[-1] == 'split_positions':
@@ -599,6 +604,7 @@ def load_and_replace_tensors(
                                 tensor_value = torch.cat([tensor_value, tensor_value.new_zeros(8)])
                             # Register the buffer to the found module
                             module.register_buffer(parts[-1], tensor_value)
+                            loaded.add(tensor_name)
 
                     # Set up decompression for encoded weights
                     if parts[-1] == 'encoded_exponent' and isinstance(module, DFloat11ExpertUnit):
@@ -663,6 +669,19 @@ def load_and_replace_tensors(
     for module in model.modules():
         if decoder_idx8.is_idx8(module):
             decoder_idx8.prepare_unit(module)
+
+    if unexpected:
+        # A checkpoint tensor the model has no module for leaves nothing uninitialized by itself (ComfyUI and
+        # transformers call it an unexpected key). It is an error only if some model weight was not loaded either,
+        # as when a renaming is missing: the tensor was then meant for that weight.
+        state = model.state_dict()
+        loaded_ptrs = {state[k].data_ptr() for k in loaded if k in state and state[k].data_ptr()}
+        not_loaded = [k for k, t in state.items() if k not in loaded and not (t.data_ptr() and t.data_ptr() in loaded_ptrs)]
+        if not_loaded:
+            problems += unexpected + [f"{k}: in the model, not loaded from the checkpoint" for k in not_loaded]
+        else:
+            print(f"DFloat11: {len(unexpected)} checkpoint tensor(s) not used by {type(model).__name__} "
+                  f"(every model weight is loaded): {', '.join(e.split(':')[0] for e in unexpected[:20])}", file=stderr)
 
     if problems:
         shown = '\n  '.join(problems[:20])
