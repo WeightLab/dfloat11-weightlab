@@ -10,14 +10,25 @@ R3 (dfloat11/decoder_v2.py: 'table = syms | (used << lsh) | (count << (lsh + 4)'
     FAILED (failures=1)
 D1 (dfloat11/dfloat11.py: "if _decoder == 'v2':\n        decoder_v2.decode_uni" -> 'if False:\n        decoder_v2.decode_unit') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 581618880, 4, 4000, 3000])] != []
+    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 649896256, 4, 4000, 3000])] != []
     FAILED (failures=1)
 D2 (dfloat11/dfloat11.py: 'decoder_v2.decode_unit(module, reconstructed.data_' -> 'decoder_v2.decode_unit(module, reconstru') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [(nam[421 chars]ect at 0x72c6ce3fc590>, shared_mem_size=777), 832896256, 4000)] != [(nam[421 chars]ect at 0x72c6ce3fc590>, shared_mem_size=777), 832896256, 3000)]
+    AssertionError: Lists differ: [(nam[421 chars]ect at 0x7f9d43db8410>, shared_mem_size=777), 528501248, 4000)] != [(nam[421 chars]ect at 0x7f9d43db8410>, shared_mem_size=777), 528501248, 3000)]
     FAILED (failures=1)
 D3 (dfloat11/dfloat11.py: 'if name not in DECODERS:\n        raise ValueError' -> 'if False:\n        raise ValueError') tests.test_dispatch
     FAIL: test_set_decoder_validates (tests.test_dispatch.Dispatch.test_set_decoder_validates)
     AssertionError: ValueError not raised
+    FAILED (failures=1)
+I1 (dfloat11/decoder_idx8.py: 'return b.view(-1, 4).flip(1).reshape(-1).contiguou' -> 'return b.contiguous()') tests.test_idx8
+    FAIL: test_words_be (tests.test_idx8.Idx8.test_words_be)
+    AssertionError: 
+    FAILED (failures=1)
+I2 (dfloat11/dfloat11.py: 'if decoder_idx8.is_idx8(module):  # an idx8 unit' -> 'if False:  # an idx8 unit') tests.test_idx8
+    ERROR: test_idx8_unit_routes_to_idx8_decoder (tests.test_idx8.Idx8.test_idx8_unit_routes_to_idx8_decoder)
+    FAILED (errors=1)
+I3 (dfloat11/decoder_idx8.py: "if 'encoded_exponent' in off:" -> 'if False:') tests.test_idx8
+    FAIL: test_prepare_converts_the_offloaded_copy (tests.test_idx8.Idx8.test_prepare_converts_the_offloaded_copy)
+    AssertionError: 10 != 20
     FAILED (failures=1)
 restored: OK | OK

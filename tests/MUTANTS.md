@@ -19,3 +19,11 @@ R2 survived: on a complete prefix code (DF11's tables), an entry whose code is l
 least two continuations that decode to different symbols, so the agreement check of `fast_lut` already rejects it;
 the `length <= bits` line only matters for the leftover entries of DF11's tables that a real stream never reaches.
 The mutant is equivalent on this test data; kept here as a record, not as a test weakness to fix.
+
+## 2026-10-26 (branch idx8: tests/test_idx8.py)
+
+| mutant | change | test | observed |
+|---|---|---|---|
+| I1 | `words_be` without the byte swap | test_words_be | FAIL: arrays differ |
+| I2 | `_decode_unit` ignores idx8 units | test_idx8_unit_routes_to_idx8_decoder | ERROR: the unit reaches the DF11 path, which needs `output_positions` |
+| I3 | `prepare_unit` converts the GPU buffer even when the unit is offloaded | test_prepare_converts_the_offloaded_copy | FAIL: 10 != 20 |

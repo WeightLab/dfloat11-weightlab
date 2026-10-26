@@ -33,7 +33,7 @@ from huggingface_hub import snapshot_download
 from safetensors.torch import load_file, save_file
 
 from .dfloat11_utils import get_codec, get_32bit_codec, get_luts, encode_weights
-from . import decoder_v2
+from . import decoder_idx8, decoder_v2
 
 
 # Load CUDA kernel for custom DFloat11 tensor decoding
@@ -140,6 +140,10 @@ def _decode_unit(module, threads_per_block, bytes_per_thread):
 
     # Get output tensor for reconstructed weights
     reconstructed = TensorManager.allocate_bfloat16(device, n_elements)
+
+    if decoder_idx8.is_idx8(module):  # an idx8 unit (branch idx8): its own kernel, whatever the decoder choice
+        decoder_idx8.decode_unit(module, reconstructed.data_ptr(), n_elements)
+        return reconstructed
 
     if _decoder == 'v2':
         decoder_v2.decode_unit(module, reconstructed.data_ptr(), n_elements)
@@ -472,7 +476,8 @@ def load_and_replace_tensors(
         from transformers import __version__ as transformers_version
     except ImportError:
         transformers_version = 'none'
-    df11_suffixes = ('luts', 'encoded_exponent', 'sign_mantissa', 'output_positions', 'gaps', 'split_positions')
+    df11_suffixes = ('luts', 'encoded_exponent', 'sign_mantissa', 'output_positions', 'gaps', 'split_positions',
+                     *decoder_idx8.FIELDS)
     unit_names = {}  # DFloat11 unit name in the checkpoint -> its name in the model
     problems = []
 
@@ -654,6 +659,10 @@ def load_and_replace_tensors(
         if missing:
             problems.append(f"{experts_path}: experts {missing} are not in the DFloat11 checkpoint")
         experts.register_forward_pre_hook(get_experts_hook(threads_per_block, bytes_per_thread), with_kwargs=True)
+
+    for module in model.modules():
+        if decoder_idx8.is_idx8(module):
+            decoder_idx8.prepare_unit(module)
 
     if problems:
         shown = '\n  '.join(problems[:20])
