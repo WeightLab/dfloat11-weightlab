@@ -19,7 +19,9 @@ Evidence lives in WeightLab/df11-kernels (private as of 2026-10-20) and in `test
 - 2026-10-27: `_decode_unit` checks, after loading the offloaded streams, that every tensor the kernel reads is on the
   CUDA device of the unit's tables, and raises `RuntimeError` otherwise (tests/test_device.py, mutants G1-G3). On
   2026-10-26 in ComfyUI a unit left on the CPU reached `decode.ptx` with host pointers: "an illegal memory access",
-  and ComfyUI's worker died. Checked on the CPU only so far.
+  and ComfyUI's worker died. ~~Checked on the CPU only so far.~~ 2026-10-27: on the GTX 1050 Ti in ComfyUI the check
+  raised for a unit on the CPU, and ComfyUI ran the next prompt; `dfloat11` 0.5.0 hit the illegal memory access in the
+  same setting (df11-kernels/cuda/results/gtx1050ti_comfyui/SESSION.md, runs 4a and 4b).
 
 ## 0.5.0+weightlab.1 (2026-10-20)
 
