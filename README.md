@@ -25,9 +25,20 @@ Relative to LeanModels/DFloat11 at 4577338 (`CHANGELOG.md` has the dates and the
    RTX 3090, 1.26x per generated token on an A40, 0.96x on an L40S (measured as a patch of `dfloat11` 0.5.0,
    df11-kernels/cuda/README.md "Tested on"); Qwen3-0.6B 1.90x on a GTX 1050 Ti (kernel alone, 2026-10-26). The kernel is compiled at run time by cupy (NVRTC); it also compiles with
    hiprtc for AMD (32-lane shuffles), untested on AMD datacenter GPUs. The launch arguments are cached per unit.
-4. **Tests on the CPU** (`python -m unittest discover tests`): the CPU reference of `decode.cu` against the source
-   weights of a synthetic unit, the multi-code tables of the decoder against that reference window by window, and
-   the decoder selection with stand-ins for cupy. Mutants in `tests/MUTANTS.md`.
+4. **idx8 files** (df11pack `--index idx8`) load with the same API and decode with the idx8 kernel of
+   WeightLab/idx8-kernels (`dfloat11/decoder_idx8.py`), whatever the decoder choice. In ComfyUI (2026-10-26, GTX 1050
+   Ti, Lumina-Image-2.0 and Anima Turbo v1.1) the official kernel, v2 and idx8 gave the BF16 image pixel for pixel
+   (df11-kernels/cuda/results/gtx1050ti_comfyui/SESSION.md).
+5. **A checkpoint tensor the model has no module for** is reported and ignored when every model weight is loaded
+   (Lumina-Image-2.0's `norm_final.weight` in ComfyUI); it stays an error when a model weight is left unloaded, and
+   always for a DFloat11 unit's tensor.
+6. **Device check before each launch**: a unit whose tensors are not all on one CUDA device raises `RuntimeError`
+   instead of handing the kernel host pointers (an illegal memory access in ComfyUI, 2026-10-26, with the model kept
+   on the CPU of a 4 GiB GPU).
+7. **Tests on the CPU** (`python -m unittest discover -s tests -t .`): the CPU reference of `decode.cu` against the
+   source weights of a synthetic unit, the multi-code tables of the decoder against that reference window by window,
+   the decoder selection, the idx8 path, the loader rule of item 5 and the device check, with stand-ins for cupy.
+   Mutants in `tests/MUTANTS.md`.
 
 ~~**Status, 2026-10-20:** the integrated form of item 3 (inside this package rather than as a patch) has not run on a
 GPU yet; the kernel and the launch path are the ones measured in df11-kernels. First GPU session pending.~~

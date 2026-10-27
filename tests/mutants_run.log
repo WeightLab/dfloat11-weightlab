@@ -10,11 +10,11 @@ R3 (dfloat11/decoder_v2.py: 'table = syms | (used << lsh) | (count << (lsh + 4)'
     FAILED (failures=1)
 D1 (dfloat11/dfloat11.py: "if _decoder == 'v2':\n        decoder_v2.decode_uni" -> 'if False:\n        decoder_v2.decode_unit') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 610010112, 4, 4000, 3000])] != []
+    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 747335296, 4, 4000, 3000])] != []
     FAILED (failures=1)
 D2 (dfloat11/dfloat11.py: 'decoder_v2.decode_unit(module, reconstructed.data_' -> 'decoder_v2.decode_unit(module, reconstru') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [(nam[422 chars]ct at 0x7bdedd5fc650>, shared_mem_size=777), 1000366592, 4000)] != [(nam[422 chars]ct at 0x7bdedd5fc650>, shared_mem_size=777), 1000366592, 3000)]
+    AssertionError: Lists differ: [(nam[422 chars]ct at 0x7521443169c0>, shared_mem_size=777), 1071165376, 4000)] != [(nam[422 chars]ct at 0x7521443169c0>, shared_mem_size=777), 1071165376, 3000)]
     FAILED (failures=1)
 D3 (dfloat11/dfloat11.py: 'if name not in DECODERS:\n        raise ValueError' -> 'if False:\n        raise ValueError') tests.test_dispatch
     FAIL: test_set_decoder_validates (tests.test_dispatch.Dispatch.test_set_decoder_validates)
@@ -46,4 +46,15 @@ U3 (dfloat11/dfloat11.py: '(problems if parts[-1] in df11_suffixes else unexp' -
 U4 (dfloat11/dfloat11.py: 'and not (t.data_ptr() and t.data_ptr() in loaded_p' -> ']') tests.test_unexpected
     ERROR: test_tied_weight_counts_as_loaded (tests.test_unexpected.Unexpected.test_tied_weight_counts_as_loaded)
     FAILED (errors=1)
-restored: OK | OK
+G1 (dfloat11/dfloat11.py: '_check_on_gpu(module, device)' -> '') tests.test_device
+    FAIL: test_one_tensor_off_the_tables_gpu_refused (tests.test_device.Device.test_one_tensor_off_the_tables_gpu_refused)
+    AssertionError: RuntimeError not raised
+    FAILED (failures=2)
+G2 (dfloat11/dfloat11.py: 'or any(d != device for d in devices.values()):' -> ':') tests.test_device
+    FAIL: test_one_tensor_off_the_tables_gpu_refused (tests.test_device.Device.test_one_tensor_off_the_tables_gpu_refused)
+    AssertionError: RuntimeError not raised
+    FAILED (failures=1)
+G3 (dfloat11/dfloat11.py: '# Load offloaded tensors to GPU if not already the' -> '_check_on_gpu(module, device)\n    # Load') tests.test_device
+    ERROR: test_offloaded_streams_loaded_before_the_check (tests.test_device.Device.test_offloaded_streams_loaded_before_the_check)
+    FAILED (errors=1)
+restored: OK | OK | OK | OK | OK

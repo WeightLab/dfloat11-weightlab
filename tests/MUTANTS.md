@@ -35,3 +35,14 @@ The mutant is equivalent on this test data; kept here as a record, not as a test
 U1-U4 test tests/test_unexpected.py (the loader change of 2026-10-26 on branch idx8). Not rerun for that change:
 df11-kernels' `dfloat11_fix/run_mutants.py` and `release_load_check.py` (the transformers loading cases), whose
 scratch models were not kept.
+
+## 2026-10-27 (tests/test_device.py; every mutant above rerun with it, same outcomes)
+
+| mutant | change | test | observed |
+|---|---|---|---|
+| G1 | `_check_on_gpu` not called | test_cpu_unit_refused_on_every_path, test_one_tensor_off_the_tables_gpu_refused | FAIL: RuntimeError not raised |
+| G2 | only the tables' device type checked | test_one_tensor_off_the_tables_gpu_refused | FAIL: RuntimeError not raised |
+| G3 | the check before the offloaded streams are loaded | test_offloaded_streams_loaded_before_the_check | ERROR: RuntimeError on an offloaded unit |
+
+The fixtures of tests/test_dispatch.py now put their stand-in tensors on "cuda:0" and allocate the output on the CPU;
+tests/test_idx8.py's routing test disables the check (its tensors are real CPU tensors).

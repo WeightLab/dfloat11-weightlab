@@ -6,6 +6,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+LOAD = """    # Load offloaded tensors to GPU if not already there
+    if hasattr(module, 'offloaded_tensors'):
+        for tensor_name, tensor in module.offloaded_tensors.items():
+            if not (
+                hasattr(module, tensor_name) and (getattr(module, tensor_name).device == device)
+            ):
+                module.register_buffer(tensor_name, tensor.to(device, non_blocking=True))
+"""
 MUTANTS = [
     ("R1", "dfloat11/decoder_v2.py", "    return (cum[0] | (cum[1] << 4)).astype(np.uint16)",
      "    return (cum[0]).astype(np.uint16)", "tests.test_reference"),
@@ -31,6 +39,11 @@ MUTANTS = [
     ("U3", "dfloat11/dfloat11.py", "(problems if parts[-1] in df11_suffixes else unexpected)", "(unexpected)",
      "tests.test_unexpected"),
     ("U4", "dfloat11/dfloat11.py", " and not (t.data_ptr() and t.data_ptr() in loaded_ptrs)]", "]", "tests.test_unexpected"),
+    # device check (2026-10-27)
+    ("G1", "dfloat11/dfloat11.py", "    _check_on_gpu(module, device)\n", "", "tests.test_device"),
+    ("G2", "dfloat11/dfloat11.py", " or any(d != device for d in devices.values()):", ":", "tests.test_device"),
+    ("G3", "dfloat11/dfloat11.py", LOAD + "    _check_on_gpu(module, device)\n", "    _check_on_gpu(module, device)\n" + LOAD,
+     "tests.test_device"),
 ]
 
 
@@ -58,7 +71,8 @@ def main():
         print(f"{tag} ({rel}: {old.strip()[:50]!r} -> {new.strip()[:40]!r}) {test}")
         for ln in out:
             print("    " + ln)
-    print("restored:", " | ".join(run(t)[-1] for t in ("tests.test_reference", "tests.test_dispatch")))
+    print("restored:", " | ".join(run(t)[-1] for t in ("tests.test_reference", "tests.test_dispatch", "tests.test_idx8", "tests.test_unexpected",
+                                                     "tests.test_device")))
 
 
 if __name__ == "__main__":

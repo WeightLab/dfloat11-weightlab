@@ -62,7 +62,8 @@ class Idx8(unittest.TestCase):
 
     def test_idx8_unit_routes_to_idx8_decoder(self):
         calls = []
-        saved = (self.I.decode_unit, self.v2.decode_unit)
+        saved = (self.I.decode_unit, self.v2.decode_unit, self.D._check_on_gpu)
+        self.D._check_on_gpu = lambda module, device: None   # CPU tensors here; tests/test_device.py tests the check
         self.I.decode_unit = lambda module, out_ptr, n_elements: calls.append(("idx8", n_elements))
         self.v2.decode_unit = lambda module, out_ptr, n_elements, bits=11: calls.append(("v2", n_elements))
         try:
@@ -74,7 +75,7 @@ class Idx8(unittest.TestCase):
             self.D.set_decoder("v2")
             self.D._decode_unit(self._unit(idx8=False), (512,), 8)
         finally:
-            self.I.decode_unit, self.v2.decode_unit = saved
+            self.I.decode_unit, self.v2.decode_unit, self.D._check_on_gpu = saved
         self.assertEqual(calls, [("idx8", 3000), ("idx8", 3000), ("v2", 3000)])
 
     def test_prepare_converts_the_offloaded_copy(self):

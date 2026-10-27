@@ -1,7 +1,8 @@
 """CPU test of the decoder selection in dfloat11.py, with stand-ins for cupy (no GPU here) and dahuffman: 'v2' routes
 one unit to decoder_v2.decode_unit with the unit, the output pointer and the element count; 'official' launches
 decode.ptx with its nine arguments in decode.cu's order; set_decoder rejects other names; the environment variable sets
-the default. The decoding itself is checked on a GPU (README, "Tested on").
+the default. The unit's stand-in tensors are on "cuda:0" (tests/test_device.py tests that check) and the output
+buffer on the CPU. The decoding itself is checked on a GPU (README, "Tested on").
 
 Mutants (tests/MUTANTS.md): D1 _decode_unit ignores _decoder (always official); D2 v2 branch passes n_bytes instead
 of n_elements; D3 set_decoder does not validate.
@@ -35,7 +36,7 @@ class Dispatch(unittest.TestCase):
         class Buf:
             def __init__(self, n, ptr, shape=None):
                 self._n, self._ptr, self.shape = n, ptr, shape or (n,)
-                self.device = torch.device("cpu")
+                self.device = torch.device("cuda:0")   # passes the device check; nothing runs on it
 
             def numel(self):
                 return self._n
@@ -48,6 +49,14 @@ class Dispatch(unittest.TestCase):
             output_positions=Buf(2, 0x400), gaps=Buf(2508, 0x500), shared_mem_size=777,
         )
         return u
+
+    def setUp(self):
+        import torch
+        self.saved = self.D.TensorManager.allocate_bfloat16
+        self.D.TensorManager.allocate_bfloat16 = staticmethod(lambda device, n: torch.empty(n, dtype=torch.bfloat16))
+
+    def tearDown(self):
+        self.D.TensorManager.allocate_bfloat16 = staticmethod(self.saved)
 
     def test_env_sets_default(self):
         self.assertEqual(self.D.get_decoder(), "official")

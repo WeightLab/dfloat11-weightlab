@@ -10,6 +10,16 @@ Evidence lives in WeightLab/df11-kernels (private as of 2026-10-20) and in `test
   modules the same bits, mutant (every gap read as 0) caught on 28/28; kernel alone 1.90x `decode.ptx`
   (df11-kernels/cuda/results/gtx1050ti/SESSION.md).
 - `decoder_v2.py`: a duplicated `import numpy as np` and an unused `import math` removed.
+- 2026-10-26 (branch idx8, merged into main 2026-10-27): idx8 units (df11pack `--index idx8`) decoded by
+  `decoder_idx8.py` (idx8-kernels' decode_idx8_v4s3 at 256 threads; tests/test_idx8.py, mutants I1-I3); checked on
+  the GTX 1050 Ti on Qwen3-0.6B (28/28 bit for bit) and in ComfyUI.
+- 2026-10-26 (branch idx8): a checkpoint tensor without a module is an error only when a model weight is also left
+  unloaded, or when it belongs to a DFloat11 unit; otherwise reported and ignored (tests/test_unexpected.py, U1-U4).
+  Before, Lumina-Image-2.0 did not load in ComfyUI (`norm_final.weight`).
+- 2026-10-27: `_decode_unit` checks, after loading the offloaded streams, that every tensor the kernel reads is on the
+  CUDA device of the unit's tables, and raises `RuntimeError` otherwise (tests/test_device.py, mutants G1-G3). On
+  2026-10-26 in ComfyUI a unit left on the CPU reached `decode.ptx` with host pointers: "an illegal memory access",
+  and ComfyUI's worker died. Checked on the CPU only so far.
 
 ## 0.5.0+weightlab.1 (2026-10-20)
 

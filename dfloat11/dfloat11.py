@@ -119,9 +119,29 @@ class TensorManager:
         return new_tensor
 
 
+# the unit tensors a kernel reads (DFloat11 and idx8 units)
+kernel_tensor_names = (
+    'luts', 'encoded_exponent', 'sign_mantissa', 'output_positions', 'gaps',
+    'idx8_lengths', 'idx8_superblocks', 'idx8_escape_blocks', 'idx8_escape_lengths',
+)
+
+
+def _check_on_gpu(module, device):
+    """Raises before a launch when the unit is not on a CUDA device, or one of its kernel tensors is not on the
+    device of its tables: the kernels would be given host or foreign pointers (an illegal memory access, found in
+    ComfyUI on 2026-10-26 with a model kept on the CPU)."""
+    devices = {k: getattr(module, k).device for k in kernel_tensor_names if hasattr(getattr(module, k, None), 'device')}
+    if device.type != 'cuda' or any(d != device for d in devices.values()):
+        raise RuntimeError(
+            'DFloat11 unit not on one CUDA device: ' + ', '.join(f'{k} {d}' for k, d in devices.items())
+            + '. Move the model to the GPU, or load it with cpu_offload.'
+        )
+
+
 def _decode_unit(module, threads_per_block, bytes_per_thread):
     """Decodes one DFloat11 unit into the shared BF16 buffer of its device and returns it
-    (flat); loads the unit's offloaded tensors to the GPU first."""
+    (flat); loads the unit's offloaded tensors to the GPU first, then checks that every tensor the kernel reads is on
+    that GPU."""
     threads_per_block = tuple(threads_per_block)
     device = module.luts.device
 
@@ -132,6 +152,7 @@ def _decode_unit(module, threads_per_block, bytes_per_thread):
                 hasattr(module, tensor_name) and (getattr(module, tensor_name).device == device)
             ):
                 module.register_buffer(tensor_name, tensor.to(device, non_blocking=True))
+    _check_on_gpu(module, device)
 
     # Get dimensions for tensor reconstruction
     n_elements = module.sign_mantissa.numel()
