@@ -11,6 +11,10 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#
+# Modified by WeightLab (Arnau Ferrerons Manich, with Claude Code), 2026-09-27 to 2026-12-12: changed from
+# LeanModels/DFloat11 at 4577338 (loader for transformers 4.52+ and 5.x, decoder choice, idx8 units, device check,
+# launch stream, kernels per GPU); each change is listed in CHANGELOG.md.
 
 import math
 import os
@@ -37,9 +41,20 @@ from . import decoder_idx8, decoder_v2
 from .streams import torch_stream
 
 
-# Load CUDA kernel for custom DFloat11 tensor decoding
+# The official CUDA kernel (decode.ptx), loaded once per GPU on first use: a loaded function belongs to one device's
+# context (REVIEW C4; upstream loads it once at import, on the current device)
 ptx_path = str(files("dfloat11") / "decode.ptx")
-_decode = cp.RawModule(path=ptx_path).get_function('decode')
+_decode_fns = {}
+
+
+def _decode_fn():
+    """decode.ptx's `decode` for CuPy's current device."""
+    dev = cp.cuda.Device().id
+    fn = _decode_fns.get(dev)
+    if fn is None:
+        fn = _decode_fns[dev] = cp.RawModule(path=ptx_path).get_function('decode')
+    return fn
+
 
 # Which kernel decodes the units during inference: 'v2' (decoder_v2.df11_decode_fast2, the default) or 'official'
 # (decode.ptx above). Chosen by set_decoder(), DFloat11Model.from_pretrained(decoder=...) or the environment
@@ -165,7 +180,7 @@ def _decode_unit(module, threads_per_block, bytes_per_thread):
     # Get output tensor for reconstructed weights
     reconstructed = TensorManager.allocate_bfloat16(device, n_elements)
 
-    if decoder_idx8.is_idx8(module):  # an idx8 unit (branch idx8): its own kernel, whatever the decoder choice
+    if decoder_idx8.is_idx8(module):  # an idx8 unit: its own kernel, whatever the decoder choice
         decoder_idx8.decode_unit(module, reconstructed.data_ptr(), n_elements)
         return reconstructed
 
@@ -179,7 +194,7 @@ def _decode_unit(module, threads_per_block, bytes_per_thread):
 
     # Launch CUDA kernel to decode the compressed weights
     with cp.cuda.Device(device.index), torch_stream(device):
-        _decode(grid=blocks_per_grid, block=threads_per_block, shared_mem=module.shared_mem_size, args=[
+        _decode_fn()(grid=blocks_per_grid, block=threads_per_block, shared_mem=module.shared_mem_size, args=[
             module.luts.data_ptr(),
             module.encoded_exponent.data_ptr(),
             module.sign_mantissa.data_ptr(),
@@ -335,11 +350,15 @@ def _supported_expert_ops():
     return (MergeModulelist, Concatenate)
 
 
-def _fused_expert_plan(rename, unit, attr_names):
+def _fused_expert_plan(rename, unit, attr_names, model=None):
     """
     For a DFloat11 unit that holds one MoE expert (`...experts.N` with its weights), finds
     where transformers >= 5 puts its weights: (experts module path, expert index, parts).
-    Returns None if the unit's weights do not all go to fused expert parameters.
+    Returns None if the unit's weights do not all go to fused expert parameters, or if
+    `model` has no module at that path, with or without its base-model prefix. The converters
+    give the checkpoint's own prefix; transformers adds or strips it as the model needs (a
+    checkpoint of a model with a head, `model.layers.0...`, loaded into its base model,
+    `layers.0...`), and so does this (REVIEW C8).
     """
     if not attr_names or not rename.converters:
         return None
@@ -359,7 +378,25 @@ def _fused_expert_plan(rename, unit, attr_names):
             return None
         experts_path, index = path, int(rest[0])
         parts.append((converter, source_pattern, target_key, param_name))
+    if model is not None and not _has_module(model, experts_path):
+        prefix = getattr(model, 'base_model_prefix', '') + '.'
+        if prefix != '.' and experts_path.startswith(prefix) and _has_module(model, experts_path[len(prefix):]):
+            fix = lambda name: name[len(prefix):]  # noqa: E731
+        elif prefix != '.' and _has_module(model, prefix + experts_path):
+            fix = lambda name: prefix + name  # noqa: E731
+        else:
+            return None
+        experts_path = fix(experts_path)
+        parts = [(c, sp, fix(t), n) for c, sp, t, n in parts]
     return experts_path, index, parts
+
+
+def _has_module(model, path):
+    try:
+        model.get_submodule(path)
+        return True
+    except AttributeError:
+        return False
 
 
 def _source_shapes(module, unit, sizes):
@@ -523,7 +560,7 @@ def load_and_replace_tensors(
                 weight_key = f"{unit}.{attr_names[0]}.weight" if attr_names else f"{unit}.weight"
                 new_weight_key, needs_conversion = rename(weight_key)
                 inside = weight_key[len(unit):]  # the weight's name inside the unit
-                plan = _fused_expert_plan(rename, unit, attr_names) if needs_conversion else None
+                plan = _fused_expert_plan(rename, unit, attr_names, model) if needs_conversion else None
                 if plan is not None:
                     experts_path, index, parts = plan
                     experts = model.get_submodule(experts_path)
@@ -656,15 +693,15 @@ def load_and_replace_tensors(
                                     # Handle special case for multi-module weight injection
                                     setattr(module, 'weight_injection_modules', [])
                                     for attr_path in attr_names:
-                                        parts = attr_path.split('.')
                                         target = module
-                                        for p in parts:
+                                        for p in attr_path.split('.'):  # not `parts`, still the tensor's name (C10)
                                             target = getattr(target, p)
 
                                         tmp = target.weight
                                         delattr(target, 'weight')
                                         del tmp
                                         module.weight_injection_modules.append(target)
+                                break  # the first matching pattern sets the unit up; a second would delete again
                     elif parts[-1] == 'output_positions':
                         # Calculate required shared memory size for CUDA kernel
                         output_positions_np = tensor_value.view(torch.uint32).numpy()
@@ -1011,7 +1048,7 @@ def compress_model(
                     print(f'Using {shared_mem_size} bytes of shared memory.')
 
                     with cp.cuda.Device(device.index), torch_stream(device):
-                        _decode(grid=blocks_per_grid, block=threads_per_block, shared_mem=shared_mem_size, args=[
+                        _decode_fn()(grid=blocks_per_grid, block=threads_per_block, shared_mem=shared_mem_size, args=[
                             cuda_luts.data_ptr(),
                             cuda_encoded.data_ptr(),
                             cuda_other_8bits.data_ptr(),

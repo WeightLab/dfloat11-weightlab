@@ -10,14 +10,18 @@ R3 (dfloat11/decoder_v2.py: 'table = syms | (used << lsh) | (count << (lsh + 4)'
     FAILED (failures=1)
 D1 (dfloat11/dfloat11.py: "if _decoder == 'v2':\n        decoder_v2.decode_uni" -> 'if False:\n        decoder_v2.decode_unit') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 1153622784, 4, 4000, 3000])] != []
+    AssertionError: v2
     FAILED (failures=1)
 D2 (dfloat11/dfloat11.py: 'decoder_v2.decode_unit(module, reconstructed.data_' -> 'decoder_v2.decode_unit(module, reconstru') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [(nam[421 chars]ect at 0x74300c7a1b20>, shared_mem_size=777), 919816896, 4000)] != [(nam[421 chars]ect at 0x74300c7a1b20>, shared_mem_size=777), 919816896, 3000)]
+    AssertionError: Lists differ: [(nam[421 chars]ect at 0x7046ac7da840>, shared_mem_size=777), 931296768, 4000)] != [(nam[421 chars]ect at 0x7046ac7da840>, shared_mem_size=777), 931296768, 3000)]
     FAILED (failures=1)
 D3 (dfloat11/dfloat11.py: 'if name not in DECODERS:\n        raise ValueError' -> 'if False:\n        raise ValueError') tests.test_dispatch
     FAIL: test_set_decoder_validates (tests.test_dispatch.Dispatch.test_set_decoder_validates)
+    AssertionError: ValueError not raised
+    FAILED (failures=1)
+D4 (dfloat11/dfloat11.py: 'if _decoder not in DECODERS:  # an unknown' -> 'if False:  # an unknown') tests.test_dispatch
+    FAIL: test_env_rejects_unknown_value (tests.test_dispatch.Dispatch.test_env_rejects_unknown_value)
     AssertionError: ValueError not raised
     FAILED (failures=1)
 I1 (dfloat11/decoder_idx8.py: 'return b.view(-1, 4).flip(1).reshape(-1).contiguou' -> 'return b.contiguous()') tests.test_idx8
@@ -31,20 +35,28 @@ I3 (dfloat11/decoder_idx8.py: "if 'encoded_exponent' in off:" -> 'if False:') te
     FAIL: test_prepare_converts_the_offloaded_copy (tests.test_idx8.Idx8.test_prepare_converts_the_offloaded_copy)
     AssertionError: 10 != 20
     FAILED (failures=1)
-U1 (dfloat11/dfloat11.py: 'if not_loaded:\n            problems +=' -> 'if True:\n            problems +=') tests.test_unexpected
+U1 (dfloat11/dfloat11.py: 'if not_loaded:\n        problems +=' -> 'if True:\n        problems +=') tests.test_unexpected
     ERROR: test_extra_tensor_ignored_when_all_weights_load (tests.test_unexpected.Unexpected.test_extra_tensor_ignored_when_all_weights_load)
     ERROR: test_tied_weight_counts_as_loaded (tests.test_unexpected.Unexpected.test_tied_weight_counts_as_loaded)
     FAILED (errors=2)
 U2 (dfloat11/dfloat11.py: 'not_loaded = [k for k, t in state.items()' -> 'not_loaded = [k for k, t in {}.items()') tests.test_unexpected
-    FAIL: test_extra_tensor_with_an_unloaded_weight_is_an_error (tests.test_unexpected.Unexpected.test_extra_tensor_with_an_unloaded_weight_is_an_error)
+    FAIL: test_missing_weight_without_extra_tensor_is_an_error (tests.test_unexpected.Unexpected.test_missing_weight_without_extra_tensor_is_an_error)
     AssertionError: ValueError not raised
-    FAILED (failures=1)
+    FAILED (failures=2)
 U3 (dfloat11/dfloat11.py: '(problems if parts[-1] in df11_suffixes else unexp' -> '(unexpected)') tests.test_unexpected
     FAIL: test_df11_tensor_without_module_is_an_error (tests.test_unexpected.Unexpected.test_df11_tensor_without_module_is_an_error)
     AssertionError: ValueError not raised
     FAILED (failures=1)
-U4 (dfloat11/dfloat11.py: 'and not (t.data_ptr() and t.data_ptr() in loaded_p' -> ']') tests.test_unexpected
+U4 (dfloat11/dfloat11.py: 'and not (t.data_ptr() and t.data_ptr() in loaded_p' -> '') tests.test_unexpected
     ERROR: test_tied_weight_counts_as_loaded (tests.test_unexpected.Unexpected.test_tied_weight_counts_as_loaded)
+    ERROR: test_tied_weight_without_extra_tensor_counts_as_loaded (tests.test_unexpected.Unexpected.test_tied_weight_without_extra_tensor_counts_as_loaded)
+    FAILED (errors=2)
+U5 (dfloat11/dfloat11.py: 'and (unexpected or k in params)]' -> 'and unexpected]') tests.test_unexpected
+    FAIL: test_missing_weight_without_extra_tensor_is_an_error (tests.test_unexpected.Unexpected.test_missing_weight_without_extra_tensor_is_an_error)
+    AssertionError: ValueError not raised
+    FAILED (failures=1)
+U6 (dfloat11/dfloat11.py: 'and (unexpected or k in params)]' -> ']') tests.test_unexpected
+    ERROR: test_missing_buffer_without_extra_tensor_is_not_an_error (tests.test_unexpected.Unexpected.test_missing_buffer_without_extra_tensor_is_not_an_error)
     FAILED (errors=1)
 G1 (dfloat11/dfloat11.py: '_check_on_gpu(module, device)' -> '') tests.test_device
     FAIL: test_one_tensor_off_the_tables_gpu_refused (tests.test_device.Device.test_one_tensor_off_the_tables_gpu_refused)
@@ -59,18 +71,64 @@ G3 (dfloat11/dfloat11.py: '# Load offloaded tensors to GPU if not already the' -
     FAILED (errors=1)
 S1 (dfloat11/dfloat11.py: 'with cp.cuda.Device(device.index), torch_stream(de' -> 'with cp.cuda.Device(device.index):\n     ') tests.test_stream
     FAIL: test_official_launch_on_torch_stream (tests.test_stream.Stream.test_official_launch_on_torch_stream)
-    AssertionError: Lists differ: [0] != [43968]
+    AssertionError: Lists differ: [(0, 1)] != [(43969, 1)]
     FAILED (failures=1)
-S2 (dfloat11/decoder_v2.py: 'with cp.cuda.Device(module.luts.device.index), tor' -> 'with cp.cuda.Device(module.luts.device.i') tests.test_stream
+S2 (dfloat11/decoder_v2.py: ', torch_stream(module.luts.device):\n        _launc' -> ':\n        _launch(') tests.test_stream
     FAIL: test_v2_launch_on_torch_stream (tests.test_stream.Stream.test_v2_launch_on_torch_stream)
-    AssertionError: Lists differ: [0] != [43968]
+    AssertionError: Lists differ: [(0, 1)] != [(43969, 1)]
     FAILED (failures=1)
 S3 (dfloat11/decoder_idx8.py: 'with cp.cuda.Device(module.luts.device.index), tor' -> 'with cp.cuda.Device(module.luts.device.i') tests.test_stream
     FAIL: test_idx8_launch_on_torch_stream (tests.test_stream.Stream.test_idx8_launch_on_torch_stream)
-    AssertionError: Lists differ: [0] != [43968]
+    AssertionError: Lists differ: [(0, 1)] != [(43969, 1)]
     FAILED (failures=1)
 S4 (dfloat11/streams.py: 'ExternalStream(torch.cuda.current_stream(device).c' -> 'ExternalStream(0)') tests.test_stream
+    FAIL: test_v2_tables_copied_on_torch_stream (tests.test_stream.Stream.test_v2_tables_copied_on_torch_stream)
+    AssertionError: Lists differ: [(0, 1), (0, 1)] != [(43969, 1), (43969, 1)]
+    FAILED (failures=4)
+S5 (dfloat11/decoder_v2.py: 'with cp.cuda.Device(module.luts.device.index), tor' -> 'with cp.cuda.Device(module.luts.device.i') tests.test_stream
+    FAIL: test_v2_tables_copied_on_torch_stream (tests.test_stream.Stream.test_v2_tables_copied_on_torch_stream)
+    AssertionError: Lists differ: [(0, 1), (0, 1)] != [(43969, 1), (43969, 1)]
+    FAILED (failures=1)
+S6 (dfloat11/streams.py: 'current_stream(device)' -> 'current_stream()') tests.test_stream
+    FAIL: test_v2_tables_copied_on_torch_stream (tests.test_stream.Stream.test_v2_tables_copied_on_torch_stream)
+    AssertionError: Lists differ: [(44068, 1), (44068, 1)] != [(43969, 1), (43969, 1)]
+    FAILED (failures=4)
+S7 (dfloat11/dfloat11.py: 'with cp.cuda.Device(device.index), torch_stream(de' -> 'with torch_stream(device):\n        _deco') tests.test_stream
+    FAIL: test_official_launch_on_torch_stream (tests.test_stream.Stream.test_official_launch_on_torch_stream)
+    AssertionError: Lists differ: [(43969, 0)] != [(43969, 1)]
+    FAILED (failures=1)
+S8 (dfloat11/decoder_v2.py: 'with cp.cuda.Device(module.luts.device.index), tor' -> 'with torch_stream(module.luts.device):\n ') tests.test_stream
     FAIL: test_v2_launch_on_torch_stream (tests.test_stream.Stream.test_v2_launch_on_torch_stream)
-    AssertionError: Lists differ: [0] != [43968]
-    FAILED (failures=3)
-restored: OK | OK | OK | OK | OK | OK
+    AssertionError: Lists differ: [(43969, 0)] != [(43969, 1)]
+    FAILED (failures=1)
+S9 (dfloat11/decoder_idx8.py: 'with cp.cuda.Device(module.luts.device.index), tor' -> 'with torch_stream(module.luts.device):\n ') tests.test_stream
+    FAIL: test_idx8_launch_on_torch_stream (tests.test_stream.Stream.test_idx8_launch_on_torch_stream)
+    AssertionError: Lists differ: [(43969, 0)] != [(43969, 1)]
+    FAILED (failures=1)
+S10 (dfloat11/decoder_v2.py: 'fn = _fns.get(dev)' -> 'fn = _fns.get(0)') tests.test_stream
+    FAIL: test_kernels_loaded_once_per_device (tests.test_stream.Stream.test_kernels_loaded_once_per_device)
+    AssertionError: Lists differ: [0] != [0, 1]
+    FAILED (failures=1)
+S11 (dfloat11/decoder_idx8.py: 'dev = cp.cuda.Device().id' -> 'dev = 0') tests.test_stream
+    FAIL: test_kernels_loaded_once_per_device (tests.test_stream.Stream.test_kernels_loaded_once_per_device)
+    AssertionError: Lists differ: [0] != [0, 1]
+    FAILED (failures=1)
+S12 (dfloat11/dfloat11.py: 'fn = _decode_fns.get(dev)\n    if fn is None:\n     ' -> 'fn = _decode_fns.get(0)\n    if fn is Non') tests.test_stream
+    FAIL: test_kernels_loaded_once_per_device (tests.test_stream.Stream.test_kernels_loaded_once_per_device)
+    AssertionError: Lists differ: [0] != [0, 1]
+    FAILED (failures=1)
+L1 (dfloat11/dfloat11.py: 'tensor_value = torch.cat([tensor_value, tensor_val' -> 'pass\n                            # Regis') tests.test_loader
+    FAIL: test_gaps_padded_by_8_zero_bytes (tests.test_loader.Loader.test_gaps_padded_by_8_zero_bytes)
+    AssertionError: 320 != 328 : model.layers.0.mlp.experts.0.gaps
+    FAILED (failures=1)
+L2 (dfloat11/dfloat11.py: 'fused[param_name][index].copy_(next(iter(tensors.v' -> 'pass') tests.test_loader
+    FAIL: test_logits_equal_the_source_model (tests.test_loader.Loader.test_logits_equal_the_source_model)
+    AssertionError: False is not true : largest difference 0.0247802734375
+    FAILED (failures=2)
+L3 (dfloat11/dfloat11.py: 'if not attr_names or not rename.converters:\n      ' -> 'if True:\n        return None') tests.test_loader
+    ERROR: setUpClass (tests.test_loader.Loader)
+    FAILED (errors=1)
+L4 (dfloat11/dfloat11.py: 'if model is not None and not _has_module(model, ex' -> 'if False:') tests.test_loader
+    ERROR: test_into_the_base_model (tests.test_loader.Loader.test_into_the_base_model)
+    FAILED (errors=1)
+restored: OK | OK | OK | OK | OK | OK | OK

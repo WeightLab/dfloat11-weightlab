@@ -1,7 +1,7 @@
 """Decoder for units stored with df11pack's idx8 index (`df11pack compress --index idx8 --idx8-block 64`): the same
 Huffman-coded exponents, DF11 lookup tables and sign/mantissa bytes as a DFloat11 unit, with an 8-bit length per block
 of 64 weights, a u32 base per 32 blocks and an escape table in place of `gaps` and `output_positions`. Not a
-DFloat11 file: only this package (branch idx8) reads it.
+DFloat11 file: only this package reads it.
 
 The kernel is decode_idx8_v4s3 of WeightLab/idx8-kernels (cuda/kernels.py at 0412743, MIT): one thread per block of
 64 weights, its start found by a warp prefix sum over the block lengths, up to three codes per 12-bit lookup
@@ -252,14 +252,16 @@ extern "C" __global__ void decode_idx8_v4s##MS(                                 
 DECODE_V4(3)
 '''
 
-_fn = None
+_fns = {}  # CUDA device id -> kernel: a loaded function belongs to one device's context (REVIEW C4)
 
 
 def kernel():
-    global _fn
-    if _fn is None:
-        _fn = cp.RawModule(code=SRC, backend="nvrtc").get_function("decode_idx8_v4s3")
-    return _fn
+    """The kernel for CuPy's current device, compiled and loaded on first use there."""
+    dev = cp.cuda.Device().id
+    fn = _fns.get(dev)
+    if fn is None:
+        fn = _fns[dev] = cp.RawModule(code=SRC, backend="nvrtc").get_function("decode_idx8_v4s3")
+    return fn
 
 
 def is_idx8(module):
@@ -281,7 +283,9 @@ def prepare_unit(module):
         return
     off = getattr(module, 'offloaded_tensors', {})
     if 'encoded_exponent' in off:
-        off['encoded_exponent'] = words_be(off['encoded_exponent'])
+        cpu = off['encoded_exponent']
+        words = words_be(cpu)
+        off['encoded_exponent'] = words.pin_memory() if cpu.is_pinned() else words  # keep pinned copies pinned (C7)
     else:
         module.register_buffer('encoded_exponent', words_be(module.encoded_exponent))
     meta = module.idx8_meta.detach().cpu().view(torch.int64).tolist()

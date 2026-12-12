@@ -6,8 +6,9 @@ df11pack 0.1.1 from two 256 x 256 BF16 matrices of N(0, 8^2) weights; tests/test
   multi_lut_prefix; reference.window_symbols_multi) gives the codes the plain reference gives, window by window, with
   11-bit (the decoder's width) and 12-bit tables, and the end-of-window path is exercised.
 
-Mutants that make these tests fail (tests/MUTANTS.md): R1 multi_lut_prefix second length dropped; R2 fast_lut keeps
-entries whose code is longer than `bits`; R3 multi_lut count stored one too high.
+Mutants that make these tests fail (tests/MUTANTS.md): R1 multi_lut_prefix second length dropped; R3 multi_lut count
+stored one too high. R2 (fast_lut keeps entries whose code is longer than `bits`) passes: equivalent on this data,
+explained in tests/MUTANTS.md.
 
     python -m unittest tests.test_reference
 """

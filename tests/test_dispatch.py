@@ -2,7 +2,7 @@
 one unit to decoder_v2.decode_unit with the unit, the output pointer and the element count; 'official' launches
 decode.ptx with its nine arguments in decode.cu's order; set_decoder rejects other names; the environment variable sets
 the default. The unit's stand-in tensors are on "cuda:0" (tests/test_device.py tests that check) and the output
-buffer on the CPU. The decoding itself is checked on a GPU (README, "Tested on").
+buffer on the CPU. The decoding itself is checked on a GPU (README "What changed", items 3 and 7).
 
 Mutants (tests/MUTANTS.md): D1 _decode_unit ignores _decoder (always official); D2 v2 branch passes n_bytes instead
 of n_elements; D3 set_decoder does not validate; D4 the environment variable is not validated (2026-12-12).
@@ -10,7 +10,6 @@ of n_elements; D3 set_decoder does not validate; D4 the environment variable is 
     python -m unittest tests.test_dispatch
 """
 import importlib
-import os
 import sys
 import types
 import unittest
@@ -24,10 +23,7 @@ class Dispatch(unittest.TestCase):
         cls.official = _stubs.install()
         if cls.official is None:
             raise unittest.SkipTest("a real cupy is installed; this test needs the stand-in (run it without a GPU)")
-        os.environ["DFLOAT11_DECODER"] = "official"
-        for m in [k for k in sys.modules if k.startswith("dfloat11")]:
-            del sys.modules[m]
-        cls.D = importlib.import_module("dfloat11.dfloat11")
+        cls.D = _stubs.import_fresh("official")
         cls.v2 = importlib.import_module("dfloat11.decoder_v2")
 
     def _unit(self):
@@ -59,17 +55,14 @@ class Dispatch(unittest.TestCase):
         self.D.TensorManager.allocate_bfloat16 = staticmethod(self.saved)
 
     def _reimport(self, value):
-        saved = os.environ.get("DFLOAT11_DECODER")
-        os.environ["DFLOAT11_DECODER"] = value
+        """A fresh import with DFLOAT11_DECODER=value; the modules the class imported are put back afterwards."""
+        kept = {k: v for k, v in sys.modules.items() if k.startswith("dfloat11")}
         try:
+            return _stubs.import_fresh(value)
+        finally:
             for m in [k for k in sys.modules if k.startswith("dfloat11")]:
                 del sys.modules[m]
-            return importlib.import_module("dfloat11.dfloat11")
-        finally:
-            if saved is None:
-                del os.environ["DFLOAT11_DECODER"]
-            else:
-                os.environ["DFLOAT11_DECODER"] = saved
+            sys.modules.update(kept)
 
     def test_env_sets_default(self):  # a fresh import, so other tests' set_decoder calls do not matter
         self.assertEqual(self._reimport("official").get_decoder(), "official")

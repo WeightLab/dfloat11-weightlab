@@ -1,4 +1,4 @@
-"""CPU tests of the idx8 path (branch idx8), with the stand-in for cupy: words_be turns the exponent bytes into the
+"""CPU tests of the idx8 path, with the stand-in for cupy: words_be turns the exponent bytes into the
 kernel's big-endian u32 words plus two words of padding; an idx8 unit goes to decoder_idx8.decode_unit whatever the
 decoder choice, and a DFloat11 unit does not; prepare_unit converts the offloaded CPU copy when the unit is offloaded
 and rejects blocks other than 64. The decoding itself is checked on a GPU against the source weights.
@@ -9,8 +9,6 @@ converts the GPU buffer even when the unit is offloaded.
     python -m unittest tests.test_idx8
 """
 import importlib
-import os
-import sys
 import types
 import unittest
 
@@ -25,10 +23,7 @@ class Idx8(unittest.TestCase):
         cls.official = _stubs.install()
         if cls.official is None:
             raise unittest.SkipTest("a real cupy is installed; this test needs the stand-in (run it without a GPU)")
-        os.environ["DFLOAT11_DECODER"] = "v2"
-        for m in [k for k in sys.modules if k.startswith("dfloat11")]:
-            del sys.modules[m]
-        cls.D = importlib.import_module("dfloat11.dfloat11")
+        cls.D = _stubs.import_fresh("v2")
         cls.I = importlib.import_module("dfloat11.decoder_idx8")
         cls.v2 = importlib.import_module("dfloat11.decoder_v2")
 

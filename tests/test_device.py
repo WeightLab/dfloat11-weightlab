@@ -10,8 +10,6 @@ offloaded streams are loaded.
     python -m unittest tests.test_device
 """
 import importlib
-import os
-import sys
 import types
 import unittest
 
@@ -39,10 +37,7 @@ class Device(unittest.TestCase):
         cls.official = _stubs.install()
         if cls.official is None:
             raise unittest.SkipTest("a real cupy is installed; this test needs the stand-in (run it without a GPU)")
-        os.environ["DFLOAT11_DECODER"] = "official"
-        for m in [k for k in sys.modules if k.startswith("dfloat11")]:
-            del sys.modules[m]
-        cls.D = importlib.import_module("dfloat11.dfloat11")
+        cls.D = _stubs.import_fresh("official")
         cls.v2 = importlib.import_module("dfloat11.decoder_v2")
         cls.I = importlib.import_module("dfloat11.decoder_idx8")
 

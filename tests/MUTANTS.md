@@ -20,7 +20,7 @@ least two continuations that decode to different symbols, so the agreement check
 the `length <= bits` line only matters for the leftover entries of DF11's tables that a real stream never reaches.
 The mutant is equivalent on this test data; kept here as a record, not as a test weakness to fix.
 
-## 2026-10-26 (branch idx8: tests/test_idx8.py)
+## 2026-10-26 (tests/test_idx8.py, tests/test_unexpected.py; made on the branch idx8, merged 2026-10-27)
 
 | mutant | change | test | observed |
 |---|---|---|---|
@@ -32,7 +32,7 @@ The mutant is equivalent on this test data; kept here as a record, not as a test
 | U3 | a DFloat11 unit's tensor without a module only reported | test_df11_tensor_without_module_is_an_error | FAIL: ValueError not raised |
 | U4 | the shared-storage (tied weight) check dropped | test_tied_weight_counts_as_loaded | ERROR: ValueError raised |
 
-U1-U4 test tests/test_unexpected.py (the loader change of 2026-10-26 on branch idx8). Not rerun for that change:
+U1-U4 test tests/test_unexpected.py (the loader change of 2026-10-26). Not rerun for that change:
 df11-kernels' `dfloat11_fix/run_mutants.py` and `release_load_check.py` (the transformers loading cases), whose
 scratch models were not kept.
 
@@ -58,3 +58,38 @@ tests/test_idx8.py's routing test disables the check (its tensors are real CPU t
 
 Every earlier mutant rerun the same day with the same outcome (`tests/mutants_run.log`).
 
+
+## 2026-12-12, later (REVIEW_2026-12-12.md C1-C4, C6, C12)
+
+| mutant | change | test | observed |
+|---|---|---|---|
+| D4 | `DFLOAT11_DECODER` not validated at import (C2) | test_env_rejects_unknown_value | FAIL: ValueError not raised |
+| U5 | unloaded weights checked only when an unexpected tensor is present (C1, the old behaviour) | test_missing_weight_without_extra_tensor_is_an_error | FAIL: ValueError not raised |
+| U6 | every unloaded tensor counts, buffers too | test_missing_buffer_without_extra_tensor_is_not_an_error | ERROR: ValueError raised |
+| S5 | v2 tables copied without `torch_stream` (C3) | test_v2_tables_copied_on_torch_stream | FAIL: copied on stream 0 |
+| S6 | `torch_stream` asks for the current stream without the device (C6) | four tests | FAIL: another device's stream |
+| S7 | the official launch without `cp.cuda.Device` (C6) | test_official_launch_on_torch_stream | FAIL: launched on device 0, unit on 1 |
+| S8 | the v2 launch without `cp.cuda.Device` | test_v2_launch_on_torch_stream | FAIL: launched on device 0 |
+| S9 | the idx8 launch without `cp.cuda.Device` | test_idx8_launch_on_torch_stream | FAIL: launched on device 0 |
+| S10 | the v2 kernel cached once for every device (C4, the old behaviour) | test_kernels_loaded_once_per_device | FAIL: one cache entry, two devices |
+| S11 | the same for the idx8 kernel | test_kernels_loaded_once_per_device | FAIL: one cache entry |
+| S12 | the same for `decode.ptx` | test_kernels_loaded_once_per_device | FAIL: one cache entry |
+
+The stand-in for cupy now tracks the current device and records the device and stream of each launch and each
+`cp.asarray`; the units of tests/test_stream.py sit on cuda:1, with one stream handle per device. Not tested:
+`prepare_unit` keeping an offloaded idx8 stream pinned (C7), since `pin_memory` needs CUDA. Every earlier mutant
+rerun the same day with the same outcome (`tests/mutants_run.log`); R2 still survives (above).
+
+## 2026-12-12, later (tests/test_loader.py: the loader on transformers 5, REVIEW C5, C8)
+
+Run with transformers 5.17.0 and torch 2.14.1 (CPU).
+
+| mutant | change | test | observed |
+|---|---|---|---|
+| L1 | `gaps` not padded | test_gaps_padded_by_8_zero_bytes | FAIL: 320 != 328 bytes |
+| L2 | the decoded expert not copied into the fused parameter | test_logits_equal_the_source_model | FAIL: logits differ by up to 0.0248 |
+| L3 | the fused-expert plan never found | every test | ERROR in setUpClass: the model does not load |
+| L4 | the experts' path not adjusted to the model's base-model prefix (C8) | test_into_the_base_model | ERROR: the model does not load |
+
+Not tested: the `break` after the first matching pattern (C10); no pattern dict here has two patterns for one unit.
+All 35 mutants in `tests/mutants_run.log`; every one but R2 makes its test fail.

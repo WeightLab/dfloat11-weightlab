@@ -4,17 +4,17 @@ is "v2" (the default; `dfloat11.set_decoder("official")` or `DFloat11Model.from_
 selects the original kernel; the environment variable DFLOAT11_DECODER sets the default).
 
 Same inputs as decode.cu (luts, encoded_exponent, sign_mantissa, output_positions, gaps), same output bit for bit
-(checked on Qwen3-0.6B, Qwen3-8B, DeepSeek-R1-Distill-Llama-8B, Mistral-Nemo-Instruct-2407 and
-Phi-4-reasoning-plus, RTX 3090 / A40 / L40S, as a patch of dfloat11 0.5.0: df11-kernels/cuda/README.md "Tested on").
+(checked against the source weights on Qwen3-0.6B, Qwen3-8B, DeepSeek-R1-Distill-Llama-8B, Mistral-Nemo-Instruct-2407
+and Phi-4-reasoning-plus, RTX 3090 / A40 / L40S, and on Qwen3-0.6B on a GTX 1050 Ti: README "What changed", item 3).
 What differs from decode.cu: up to three codes per lookup of `bits` bits (multi_lut) in both passes, DF11's own
 tables for longer codes; a warp-shuffle prefix sum instead of a scan in shared memory; sign/mantissa bytes read in a
-coalesced write-out, four weights per 8-byte store. Its speed against decode.ptx depends on the GPU (1.57x on an
-RTX 3090, 1.26x per token on an A40, 0.96x on an L40S, Qwen3-8B; 1.90x on a GTX 1050 Ti, Qwen3-0.6B). The grouping is the format's: one thread per
-8-byte window, 512 windows per block, the block's first output at output_positions[block]. The `gaps` read of
-decode.cu one byte past the array is bounded here (n_gaps).
+coalesced write-out, four weights per 8-byte store. Its speed against decode.ptx depends on the GPU (README item
+3). The grouping is the format's: one thread per 8-byte window, 512 windows per block, the block's first output at
+output_positions[block]. The `gaps` read of decode.cu one byte past the array is bounded here (n_gaps).
 
-The per-module tables (multi_lut, multi_lut_prefix) are built on the host on first use and kept on the module with the
-launch arguments, keyed by the buffers' addresses, so a unit that moves rebuilds them.
+The per-module tables (multi_lut, multi_lut_prefix) are built on the host on first use and kept on the module, keyed by
+table bits and device, so a unit moved to another GPU rebuilds them; the launch arguments are cached next to them,
+keyed by every buffer's address and size. The kernel is compiled once per GPU.
 """
 
 import cupy as cp
@@ -31,7 +31,7 @@ def fast_lut(luts, bits=FAST_BITS):
     length << 8 | symbol when the code there is at most `bits` long,
     else 0 (the kernel then walks DF11's tables).
 
-    Corrected 2026-10-04 (found in ../../idx8-kernels/intel, RESULTS section 5): this used to decode x
+    Corrected 2026-10-04 (found in idx8-kernels' intel/, its RESULTS.md section 5): this used to decode x
     followed by zeros, assuming a prefix code decodes the same whatever follows it. DF11's
     tables (official encoder) hold leftover bytes at positions a real stream never reaches;
     after a code longer than `bits` the zero padding can reach them and return a wrong short
@@ -274,21 +274,22 @@ extern "C" __global__ void df11_decode_fast2(
 }
 '''
 
-_mod = None
-_fn = None
+_fns = {}  # CUDA device id -> kernel: a loaded function belongs to one device's context (REVIEW C4)
 _max_shared = {}
 THREADS = 512
 
 
 def kernel():
-    global _mod, _fn
-    if _fn is None:
-        _mod = cp.RawModule(code=SRC, backend="nvrtc", options=("-std=c++14",))
-        _fn = _mod.get_function("df11_decode_fast2")
-    return _fn
+    """The kernel for CuPy's current device, compiled and loaded on first use there."""
+    dev = cp.cuda.Device().id
+    fn = _fns.get(dev)
+    if fn is None:
+        fn = _fns[dev] = cp.RawModule(code=SRC, backend="nvrtc", options=("-std=c++14",)).get_function(
+            "df11_decode_fast2")
+    return fn
 
 
-def _launch(fn, grid, block, args, shared, stream=None):
+def _launch(fn, grid, block, args, shared):
     if shared > 48 * 1024 and _max_shared.get(id(fn), 0) < shared:
         if cp.cuda.runtime.is_hip:  # AMD: no opt-in; a fixed limit per work-group
             limit = cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)["sharedMemPerBlock"]
@@ -297,22 +298,20 @@ def _launch(fn, grid, block, args, shared, stream=None):
         else:
             fn.max_dynamic_shared_size_bytes = shared  # opt in above the 48 KB default
         _max_shared[id(fn)] = shared
-    if stream is None:
-        fn(grid, block, args, shared_mem=shared)
-    else:
-        with stream:
-            fn(grid, block, args, shared_mem=shared)
+    fn(grid, block, args, shared_mem=shared)
 
 
 def _tables(module, bits):
-    """The module's lookup tables and sizes, built on first use from its DF11 buffers (on the unit's device)."""
+    """The module's lookup tables and sizes, built on first use from its DF11 buffers (on the unit's device). The
+    tables are copied on PyTorch's current stream, the stream the kernel then runs on, so the launch is ordered after
+    the copy (REVIEW C3; on CuPy's default stream it was not)."""
     tabs = getattr(module, "_df11_v2_tables", None)
     if tabs is None or tabs["bits"] != bits or tabs["device"] != module.luts.device:
         luts = module.luts.detach().cpu().numpy().reshape(-1)
         op = module.output_positions.detach().cpu().numpy().view("<u4")
         stage_len = int((op[1:].astype(np.int64) - op[:-1]).max())
         n_luts = luts.size // 256
-        with cp.cuda.Device(module.luts.device.index):
+        with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):
             tabs = {
                 "bits": bits,
                 "device": module.luts.device,

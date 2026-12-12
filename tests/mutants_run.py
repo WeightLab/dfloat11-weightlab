@@ -1,5 +1,6 @@
 """Mutant runs for tests/ (NORMS 5.1): patch a module, run the named test, restore, print the outcome.
-Run from the repo root: PYTHONPATH=. python -m tests.mutants_run | tee tests/mutants_run.log"""
+Run from the repo root: PYTHONPATH=. python -m tests.mutants_run | tee tests/mutants_run.log
+(tests.test_loader needs transformers 5; it prints SKIP otherwise)."""
 import os
 import subprocess
 import sys
@@ -27,7 +28,7 @@ MUTANTS = [
     ("D3", "dfloat11/dfloat11.py", "    if name not in DECODERS:\n        raise ValueError",
      "    if False:\n        raise ValueError", "tests.test_dispatch"),
     ("D4", "dfloat11/dfloat11.py", "if _decoder not in DECODERS:  # an unknown", "if False:  # an unknown", "tests.test_dispatch"),
-    # branch idx8 (2026-10-26)
+    # idx8 path and loader rule (2026-10-26)
     ("I1", "dfloat11/decoder_idx8.py", "    return b.view(-1, 4).flip(1).reshape(-1).contiguous()",
      "    return b.contiguous()", "tests.test_idx8"),
     ("I2", "dfloat11/dfloat11.py", "    if decoder_idx8.is_idx8(module):  # an idx8 unit",
@@ -51,14 +52,37 @@ MUTANTS = [
     ("G3", "dfloat11/dfloat11.py", LOAD + "    _check_on_gpu(module, device)\n", "    _check_on_gpu(module, device)\n" + LOAD,
      "tests.test_device"),
     # launches on PyTorch's current stream (2026-12-12, LeanModels/DFloat11 issue #44)
-    ("S1", "dfloat11/dfloat11.py", "    with cp.cuda.Device(device.index), torch_stream(device):\n        _decode(",
-     "    with cp.cuda.Device(device.index):\n        _decode(", "tests.test_stream"),
-    ("S2", "dfloat11/decoder_v2.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):",
-     "    with cp.cuda.Device(module.luts.device.index):", "tests.test_stream"),
+    ("S1", "dfloat11/dfloat11.py", "    with cp.cuda.Device(device.index), torch_stream(device):\n        _decode_fn()(",
+     "    with cp.cuda.Device(device.index):\n        _decode_fn()(", "tests.test_stream"),
+    ("S2", "dfloat11/decoder_v2.py", ", torch_stream(module.luts.device):\n        _launch(",
+     ":\n        _launch(", "tests.test_stream"),
     ("S3", "dfloat11/decoder_idx8.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):",
      "    with cp.cuda.Device(module.luts.device.index):", "tests.test_stream"),
     ("S4", "dfloat11/streams.py", "ExternalStream(torch.cuda.current_stream(device).cuda_stream)", "ExternalStream(0)",
      "tests.test_stream"),
+    # 2026-12-12 (REVIEW_2026-12-12.md C3, C4, C6): tables on the launch stream, kernels per device, device checked
+    ("S5", "dfloat11/decoder_v2.py", "        with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n            tabs",
+     "        with cp.cuda.Device(module.luts.device.index):\n            tabs", "tests.test_stream"),
+    ("S6", "dfloat11/streams.py", "current_stream(device)", "current_stream()", "tests.test_stream"),
+    ("S7", "dfloat11/dfloat11.py", "    with cp.cuda.Device(device.index), torch_stream(device):\n        _decode_fn()(",
+     "    with torch_stream(device):\n        _decode_fn()(", "tests.test_stream"),
+    ("S8", "dfloat11/decoder_v2.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        _launch(",
+     "    with torch_stream(module.luts.device):\n        _launch(", "tests.test_stream"),
+    ("S9", "dfloat11/decoder_idx8.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        kernel()(",
+     "    with torch_stream(module.luts.device):\n        kernel()(", "tests.test_stream"),
+    ("S10", "dfloat11/decoder_v2.py", "    fn = _fns.get(dev)", "    fn = _fns.get(0)", "tests.test_stream"),
+    ("S11", "dfloat11/decoder_idx8.py", "    dev = cp.cuda.Device().id", "    dev = 0", "tests.test_stream"),
+    ("S12", "dfloat11/dfloat11.py", "    fn = _decode_fns.get(dev)\n    if fn is None:\n        fn = _decode_fns[dev]",
+     "    fn = _decode_fns.get(0)\n    if fn is None:\n        fn = _decode_fns[0]", "tests.test_stream"),
+    # 2026-12-12 (REVIEW_2026-12-12.md C5): the loader on transformers 5, tests/test_loader.py
+    ("L1", "dfloat11/dfloat11.py", "tensor_value = torch.cat([tensor_value, tensor_value.new_zeros(8)])\n                            # Register",
+     "pass\n                            # Register", "tests.test_loader"),
+    ("L2", "dfloat11/dfloat11.py", "                fused[param_name][index].copy_(next(iter(tensors.values()))[0])",
+     "                pass", "tests.test_loader"),
+    ("L3", "dfloat11/dfloat11.py", "    if not attr_names or not rename.converters:\n        return None",
+     "    if True:\n        return None", "tests.test_loader"),
+    ("L4", "dfloat11/dfloat11.py", "    if model is not None and not _has_module(model, experts_path):",
+     "    if False:", "tests.test_loader"),
 ]
 
 
@@ -87,7 +111,8 @@ def main():
         for ln in out:
             print("    " + ln)
     print("restored:", " | ".join(run(t)[-1] for t in ("tests.test_reference", "tests.test_dispatch", "tests.test_idx8", "tests.test_unexpected",
-                                                     "tests.test_device", "tests.test_stream")))
+                                                     "tests.test_device", "tests.test_stream",
+                                                     "tests.test_loader")))
 
 
 if __name__ == "__main__":
