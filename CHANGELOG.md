@@ -25,7 +25,11 @@ Evidence lives in WeightLab/df11-kernels (private as of 2026-10-20) and in `test
 - 2026-12-12: every decode launch (official, v2, idx8, and the compression-time check) runs on PyTorch's current CUDA
   stream through `dfloat11/streams.py` (`cupy.cuda.ExternalStream`), after LeanModels/DFloat11 issue #44
   (2026-12-09): on CuPy's default stream the decode is left out of a captured CUDA graph and is not ordered with work
-  on a non-default stream. tests/test_stream.py, mutants S1-S4 (each caught). Checked on the CPU only so far.
+  on a non-default stream. tests/test_stream.py, mutants S1-S4 (each caught). ~~Checked on the CPU only so far.~~
+  2026-12-12, GTX 1050 Ti, Qwen3-0.6B: before the change a captured graph replayed without the decode (0 of 8 units
+  equal to eager, whole-model logits cosine 0.3256, no error raised); after it, graph replay equals eager bit for
+  bit, official and v2; the side-stream race of the issue did not occur in either (df11-kernels
+  cuda/results/gtx1050ti_stream/SESSION.md). The idx8 path is checked on the CPU only.
 
 ## 0.5.0+weightlab.1 (2026-10-20)
 
