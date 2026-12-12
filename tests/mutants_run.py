@@ -26,6 +26,7 @@ MUTANTS = [
      "decoder_v2.decode_unit(module, reconstructed.data_ptr(), n_bytes)", "tests.test_dispatch"),
     ("D3", "dfloat11/dfloat11.py", "    if name not in DECODERS:\n        raise ValueError",
      "    if False:\n        raise ValueError", "tests.test_dispatch"),
+    ("D4", "dfloat11/dfloat11.py", "if _decoder not in DECODERS:  # an unknown", "if False:  # an unknown", "tests.test_dispatch"),
     # branch idx8 (2026-10-26)
     ("I1", "dfloat11/decoder_idx8.py", "    return b.view(-1, 4).flip(1).reshape(-1).contiguous()",
      "    return b.contiguous()", "tests.test_idx8"),

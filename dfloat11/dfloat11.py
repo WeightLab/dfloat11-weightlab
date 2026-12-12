@@ -46,6 +46,8 @@ _decode = cp.RawModule(path=ptx_path).get_function('decode')
 # variable DFLOAT11_DECODER. compress_model's check of its own output always uses the official kernel.
 DECODERS = ('v2', 'official')
 _decoder = os.environ.get('DFLOAT11_DECODER', 'v2')
+if _decoder not in DECODERS:  # an unknown value would otherwise select the official kernel silently (REVIEW C2)
+    raise ValueError(f"DFLOAT11_DECODER must be one of {DECODERS}, got {_decoder!r}")
 
 
 def set_decoder(name: str) -> None:
@@ -170,6 +172,7 @@ def _decode_unit(module, threads_per_block, bytes_per_thread):
     if _decoder == 'v2':
         decoder_v2.decode_unit(module, reconstructed.data_ptr(), n_elements)
         return reconstructed
+    assert _decoder == 'official', _decoder
 
     # Configure CUDA grid dimensions for the kernel launch
     blocks_per_grid = (int(math.ceil(n_bytes / (threads_per_block[0] * bytes_per_thread))), )

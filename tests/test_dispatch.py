@@ -5,7 +5,7 @@ the default. The unit's stand-in tensors are on "cuda:0" (tests/test_device.py t
 buffer on the CPU. The decoding itself is checked on a GPU (README, "Tested on").
 
 Mutants (tests/MUTANTS.md): D1 _decode_unit ignores _decoder (always official); D2 v2 branch passes n_bytes instead
-of n_elements; D3 set_decoder does not validate.
+of n_elements; D3 set_decoder does not validate; D4 the environment variable is not validated (2026-12-12).
 
     python -m unittest tests.test_dispatch
 """
@@ -58,8 +58,27 @@ class Dispatch(unittest.TestCase):
     def tearDown(self):
         self.D.TensorManager.allocate_bfloat16 = staticmethod(self.saved)
 
-    def test_env_sets_default(self):
-        self.assertEqual(self.D.get_decoder(), "official")
+    def _reimport(self, value):
+        saved = os.environ.get("DFLOAT11_DECODER")
+        os.environ["DFLOAT11_DECODER"] = value
+        try:
+            for m in [k for k in sys.modules if k.startswith("dfloat11")]:
+                del sys.modules[m]
+            return importlib.import_module("dfloat11.dfloat11")
+        finally:
+            if saved is None:
+                del os.environ["DFLOAT11_DECODER"]
+            else:
+                os.environ["DFLOAT11_DECODER"] = saved
+
+    def test_env_sets_default(self):  # a fresh import, so other tests' set_decoder calls do not matter
+        self.assertEqual(self._reimport("official").get_decoder(), "official")
+        self.assertEqual(self._reimport("v2").get_decoder(), "v2")
+
+    def test_env_rejects_unknown_value(self):
+        for bad in ("V2", "v2 ", "idx8"):
+            with self.assertRaises(ValueError):
+                self._reimport(bad)
 
     def test_set_decoder_validates(self):
         with self.assertRaises(ValueError):
