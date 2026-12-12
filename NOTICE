@@ -1,8 +1,13 @@
-DFloat11 (WeightLab)
+dfloat11-weightlab (WeightLab)
 Copyright 2025 Tianyi Zhang (LeanModels/DFloat11, Apache License 2.0)
 Modifications copyright 2026 Arnau Ferrerons Manich, made with Claude Code (Anthropic).
 
-This product includes software developed by LeanModels (https://github.com/LeanModels/DFloat11), licensed under
-the Apache License, Version 2.0. The modifications are listed in CHANGELOG.md and README.md "What changed".
-dfloat11/decoder_v2.py and tests/reference.py, tests/df11format.py contain code from WeightLab/df11-kernels
-(MIT License, Copyright (c) 2026 Arnau Ferrerons Manich), relicensed here under the Apache License 2.0 by its author.
+This product includes software developed by LeanModels (https://github.com/LeanModels/DFloat11, commit 4577338),
+licensed under the Apache License, Version 2.0. Files changed from it: dfloat11/dfloat11.py, setup.py, README.md and
+.gitignore (each change is listed in CHANGELOG.md and README.md "What changed"); every other file of LeanModels is
+unchanged.
+
+Code from WeightLab's MIT repositories (MIT License, Copyright (c) 2026 Arnau Ferrerons Manich), relicensed here
+under the Apache License 2.0 by its author:
+- dfloat11/decoder_v2.py, tests/reference.py, tests/df11format.py: from WeightLab/df11-kernels (cuda/).
+- dfloat11/decoder_idx8.py: the kernel decode_idx8_v4s3 from WeightLab/idx8-kernels (cuda/kernels.py at 0412743).
