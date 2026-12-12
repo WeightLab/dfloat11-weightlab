@@ -692,18 +692,24 @@ def load_and_replace_tensors(
         if decoder_idx8.is_idx8(module):
             decoder_idx8.prepare_unit(module)
 
-    if unexpected:
+    # A model weight the checkpoint did not fill stays uninitialized (the model was built without initialization):
+    # an error. Parameters only, unless a checkpoint tensor found no module: buffers keep the values their module set
+    # at construction, but with an unexpected tensor a missing buffer may be the one it was meant for. A tied weight
+    # counts as loaded through the tensor it shares. (Before 2026-12-12 this ran only with an unexpected tensor, so a
+    # checkpoint missing a weight loaded partially without error; REVIEW_2026-12-12.md C1.)
+    state = model.state_dict()
+    loaded_ptrs = {state[k].data_ptr() for k in loaded if k in state and state[k].data_ptr()}
+    params = {k for k, _ in model.named_parameters(remove_duplicate=False)}
+    not_loaded = [k for k, t in state.items()
+                  if k not in loaded and not (t.data_ptr() and t.data_ptr() in loaded_ptrs)
+                  and (unexpected or k in params)]
+    if not_loaded:
+        problems += unexpected + [f"{k}: in the model, not loaded from the checkpoint" for k in not_loaded]
+    elif unexpected:
         # A checkpoint tensor the model has no module for leaves nothing uninitialized by itself (ComfyUI and
-        # transformers call it an unexpected key). It is an error only if some model weight was not loaded either,
-        # as when a renaming is missing: the tensor was then meant for that weight.
-        state = model.state_dict()
-        loaded_ptrs = {state[k].data_ptr() for k in loaded if k in state and state[k].data_ptr()}
-        not_loaded = [k for k, t in state.items() if k not in loaded and not (t.data_ptr() and t.data_ptr() in loaded_ptrs)]
-        if not_loaded:
-            problems += unexpected + [f"{k}: in the model, not loaded from the checkpoint" for k in not_loaded]
-        else:
-            print(f"DFloat11: {len(unexpected)} checkpoint tensor(s) not used by {type(model).__name__} "
-                  f"(every model weight is loaded): {', '.join(e.split(':')[0] for e in unexpected[:20])}", file=stderr)
+        # transformers call it an unexpected key).
+        print(f"DFloat11: {len(unexpected)} checkpoint tensor(s) not used by {type(model).__name__} "
+              f"(every model weight is loaded): {', '.join(e.split(':')[0] for e in unexpected[:20])}", file=stderr)
 
     if problems:
         shown = '\n  '.join(problems[:20])

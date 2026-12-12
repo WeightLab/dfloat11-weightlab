@@ -1,11 +1,13 @@
-"""CPU tests of load_and_replace_tensors with checkpoint tensors the model has no module for (branch idx8,
-2026-10-26; found with Lumina-Image-2.0 in ComfyUI, whose checkpoint holds `norm_final.weight` that ComfyUI's model
-does not use): such a tensor alone is reported and ignored when every model weight is loaded; it is an error when a
-model weight is left unloaded too (as when a renaming is missing), and always for a DFloat11 unit's tensor; a tied
-weight counts as loaded through the tensor it shares.
+"""CPU tests of load_and_replace_tensors' rule for what the checkpoint and the model do not share (2026-10-26; found
+with Lumina-Image-2.0 in ComfyUI, whose checkpoint holds `norm_final.weight` that ComfyUI's model does not use): a
+checkpoint tensor the model has no module for is reported and ignored when every model weight is loaded; it is an
+error when a model weight is left unloaded too (as when a renaming is missing), and always for a DFloat11 unit's
+tensor; a model parameter the checkpoint does not fill is an error even without such a tensor (2026-12-12), a buffer
+is not; a tied weight counts as loaded through the tensor it shares.
 
 Mutants (tests/MUTANTS.md): U1 every unexpected tensor is an error again; U2 unloaded weights never found; U3 DFloat11
-tensors without a module only reported; U4 the shared-storage check dropped.
+tensors without a module only reported; U4 the shared-storage check dropped; U5 the check runs only with an unexpected
+tensor (the code before 2026-12-12); U6 buffers count like parameters.
 
     python -m unittest tests.test_unexpected
 """
@@ -68,6 +70,24 @@ class Unexpected(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._load(self._model(), {"a.weight": torch.ones(4, 4), "b.weight": torch.ones(4, 4),
                                        "gone.luts": torch.zeros(1, 256, dtype=torch.uint8)})
+
+    def test_missing_weight_without_extra_tensor_is_an_error(self):
+        import torch
+        with self.assertRaises(ValueError) as e:
+            self._load(self._model(), {"a.weight": torch.ones(4, 4)})
+        self.assertIn("b.weight: in the model, not loaded", str(e.exception))
+
+    def test_missing_buffer_without_extra_tensor_is_not_an_error(self):
+        import torch
+        model = self._model()
+        model.register_buffer("scale", torch.ones(4))  # set at construction, not in the checkpoint
+        m = self._load(model, {"a.weight": torch.ones(4, 4), "b.weight": torch.ones(4, 4)})
+        self.assertTrue(torch.equal(m.scale, torch.ones(4)))
+
+    def test_tied_weight_without_extra_tensor_counts_as_loaded(self):
+        import torch
+        m = self._load(self._model(tied=True), {"a.weight": torch.ones(4, 4)})
+        self.assertTrue(torch.equal(m.b.weight, torch.ones(4, 4)))
 
     def test_tied_weight_counts_as_loaded(self):
         import torch
