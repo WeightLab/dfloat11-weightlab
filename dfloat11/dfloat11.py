@@ -34,6 +34,7 @@ from safetensors.torch import load_file, save_file
 
 from .dfloat11_utils import get_codec, get_32bit_codec, get_luts, encode_weights
 from . import decoder_idx8, decoder_v2
+from .streams import torch_stream
 
 
 # Load CUDA kernel for custom DFloat11 tensor decoding
@@ -174,7 +175,7 @@ def _decode_unit(module, threads_per_block, bytes_per_thread):
     blocks_per_grid = (int(math.ceil(n_bytes / (threads_per_block[0] * bytes_per_thread))), )
 
     # Launch CUDA kernel to decode the compressed weights
-    with cp.cuda.Device(device.index):
+    with cp.cuda.Device(device.index), torch_stream(device):
         _decode(grid=blocks_per_grid, block=threads_per_block, shared_mem=module.shared_mem_size, args=[
             module.luts.data_ptr(),
             module.encoded_exponent.data_ptr(),
@@ -1000,7 +1001,7 @@ def compress_model(
                     shared_mem_size = threads_per_block[0] * 4 + 4 + (output_positions_np[1:] - output_positions_np[:-1]).max().item() * 2
                     print(f'Using {shared_mem_size} bytes of shared memory.')
 
-                    with cp.cuda.Device(device.index):
+                    with cp.cuda.Device(device.index), torch_stream(device):
                         _decode(grid=blocks_per_grid, block=threads_per_block, shared_mem=shared_mem_size, args=[
                             cuda_luts.data_ptr(),
                             cuda_encoded.data_ptr(),

@@ -10,11 +10,11 @@ R3 (dfloat11/decoder_v2.py: 'table = syms | (used << lsh) | (count << (lsh + 4)'
     FAILED (failures=1)
 D1 (dfloat11/dfloat11.py: "if _decoder == 'v2':\n        decoder_v2.decode_uni" -> 'if False:\n        decoder_v2.decode_unit') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 747335296, 4, 4000, 3000])] != []
+    AssertionError: Lists differ: [((1,), (512,), 777, [256, 512, 768, 1024, 1280, 1153622784, 4, 4000, 3000])] != []
     FAILED (failures=1)
 D2 (dfloat11/dfloat11.py: 'decoder_v2.decode_unit(module, reconstructed.data_' -> 'decoder_v2.decode_unit(module, reconstru') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [(nam[422 chars]ct at 0x7521443169c0>, shared_mem_size=777), 1071165376, 4000)] != [(nam[422 chars]ct at 0x7521443169c0>, shared_mem_size=777), 1071165376, 3000)]
+    AssertionError: Lists differ: [(nam[421 chars]ect at 0x74300c7a1b20>, shared_mem_size=777), 919816896, 4000)] != [(nam[421 chars]ect at 0x74300c7a1b20>, shared_mem_size=777), 919816896, 3000)]
     FAILED (failures=1)
 D3 (dfloat11/dfloat11.py: 'if name not in DECODERS:\n        raise ValueError' -> 'if False:\n        raise ValueError') tests.test_dispatch
     FAIL: test_set_decoder_validates (tests.test_dispatch.Dispatch.test_set_decoder_validates)
@@ -57,4 +57,20 @@ G2 (dfloat11/dfloat11.py: 'or any(d != device for d in devices.values()):' -> ':
 G3 (dfloat11/dfloat11.py: '# Load offloaded tensors to GPU if not already the' -> '_check_on_gpu(module, device)\n    # Load') tests.test_device
     ERROR: test_offloaded_streams_loaded_before_the_check (tests.test_device.Device.test_offloaded_streams_loaded_before_the_check)
     FAILED (errors=1)
-restored: OK | OK | OK | OK | OK
+S1 (dfloat11/dfloat11.py: 'with cp.cuda.Device(device.index), torch_stream(de' -> 'with cp.cuda.Device(device.index):\n     ') tests.test_stream
+    FAIL: test_official_launch_on_torch_stream (tests.test_stream.Stream.test_official_launch_on_torch_stream)
+    AssertionError: Lists differ: [0] != [43968]
+    FAILED (failures=1)
+S2 (dfloat11/decoder_v2.py: 'with cp.cuda.Device(module.luts.device.index), tor' -> 'with cp.cuda.Device(module.luts.device.i') tests.test_stream
+    FAIL: test_v2_launch_on_torch_stream (tests.test_stream.Stream.test_v2_launch_on_torch_stream)
+    AssertionError: Lists differ: [0] != [43968]
+    FAILED (failures=1)
+S3 (dfloat11/decoder_idx8.py: 'with cp.cuda.Device(module.luts.device.index), tor' -> 'with cp.cuda.Device(module.luts.device.i') tests.test_stream
+    FAIL: test_idx8_launch_on_torch_stream (tests.test_stream.Stream.test_idx8_launch_on_torch_stream)
+    AssertionError: Lists differ: [0] != [43968]
+    FAILED (failures=1)
+S4 (dfloat11/streams.py: 'ExternalStream(torch.cuda.current_stream(device).c' -> 'ExternalStream(0)') tests.test_stream
+    FAIL: test_v2_launch_on_torch_stream (tests.test_stream.Stream.test_v2_launch_on_torch_stream)
+    AssertionError: Lists differ: [0] != [43968]
+    FAILED (failures=3)
+restored: OK | OK | OK | OK | OK | OK

@@ -44,6 +44,15 @@ MUTANTS = [
     ("G2", "dfloat11/dfloat11.py", " or any(d != device for d in devices.values()):", ":", "tests.test_device"),
     ("G3", "dfloat11/dfloat11.py", LOAD + "    _check_on_gpu(module, device)\n", "    _check_on_gpu(module, device)\n" + LOAD,
      "tests.test_device"),
+    # launches on PyTorch's current stream (2026-12-12, LeanModels/DFloat11 issue #44)
+    ("S1", "dfloat11/dfloat11.py", "    with cp.cuda.Device(device.index), torch_stream(device):\n        _decode(",
+     "    with cp.cuda.Device(device.index):\n        _decode(", "tests.test_stream"),
+    ("S2", "dfloat11/decoder_v2.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):",
+     "    with cp.cuda.Device(module.luts.device.index):", "tests.test_stream"),
+    ("S3", "dfloat11/decoder_idx8.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):",
+     "    with cp.cuda.Device(module.luts.device.index):", "tests.test_stream"),
+    ("S4", "dfloat11/streams.py", "ExternalStream(torch.cuda.current_stream(device).cuda_stream)", "ExternalStream(0)",
+     "tests.test_stream"),
 ]
 
 
@@ -72,7 +81,7 @@ def main():
         for ln in out:
             print("    " + ln)
     print("restored:", " | ".join(run(t)[-1] for t in ("tests.test_reference", "tests.test_dispatch", "tests.test_idx8", "tests.test_unexpected",
-                                                     "tests.test_device")))
+                                                     "tests.test_device", "tests.test_stream")))
 
 
 if __name__ == "__main__":

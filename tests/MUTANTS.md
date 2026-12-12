@@ -46,3 +46,15 @@ scratch models were not kept.
 
 The fixtures of tests/test_dispatch.py now put their stand-in tensors on "cuda:0" and allocate the output on the CPU;
 tests/test_idx8.py's routing test disables the check (its tensors are real CPU tensors).
+
+## 2026-12-12 (tests/test_stream.py: launches on PyTorch's current stream)
+
+| mutant | change | test | observed |
+|---|---|---|---|
+| S1 | the official launch in `_decode_unit` without `torch_stream` | test_official_launch_on_torch_stream | FAIL: launched on stream 0 |
+| S2 | the v2 launch without `torch_stream` | test_v2_launch_on_torch_stream | FAIL: launched on stream 0 |
+| S3 | the idx8 launch without `torch_stream` | test_idx8_launch_on_torch_stream | FAIL: launched on stream 0 |
+| S4 | `torch_stream` returns the default stream (handle 0) | all three | FAIL: 3 failures |
+
+Every earlier mutant rerun the same day with the same outcome (`tests/mutants_run.log`).
+

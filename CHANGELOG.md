@@ -22,6 +22,10 @@ Evidence lives in WeightLab/df11-kernels (private as of 2026-10-20) and in `test
   and ComfyUI's worker died. ~~Checked on the CPU only so far.~~ 2026-10-27: on the GTX 1050 Ti in ComfyUI the check
   raised for a unit on the CPU, and ComfyUI ran the next prompt; `dfloat11` 0.5.0 hit the illegal memory access in the
   same setting (df11-kernels/cuda/results/gtx1050ti_comfyui/SESSION.md, runs 4a and 4b).
+- 2026-12-12: every decode launch (official, v2, idx8, and the compression-time check) runs on PyTorch's current CUDA
+  stream through `dfloat11/streams.py` (`cupy.cuda.ExternalStream`), after LeanModels/DFloat11 issue #44
+  (2026-12-09): on CuPy's default stream the decode is left out of a captured CUDA graph and is not ordered with work
+  on a non-default stream. tests/test_stream.py, mutants S1-S4 (each caught). Checked on the CPU only so far.
 
 ## 0.5.0+weightlab.1 (2026-10-20)
 

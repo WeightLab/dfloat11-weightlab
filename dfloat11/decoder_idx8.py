@@ -19,6 +19,7 @@ import numpy as np
 import torch
 
 from .decoder_v2 import multi_lut
+from .streams import torch_stream
 
 THREADS = 256   # 48 KB of shared memory per block on compute capability < 7.0; 768 needs more
 FIELDS = ('idx8_lengths', 'idx8_superblocks', 'idx8_meta', 'idx8_escape_blocks', 'idx8_escape_lengths')
@@ -328,5 +329,5 @@ def decode_unit(module, out_ptr, n_elements, threads=THREADS):
         hit = (key, grid, args, shared)
         object.__setattr__(module, '_idx8_launch', hit)
     _, grid, args, shared = hit
-    with cp.cuda.Device(module.luts.device.index):
+    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):
         kernel()(grid, (threads,), args, shared_mem=shared)

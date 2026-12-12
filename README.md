@@ -35,9 +35,14 @@ Relative to LeanModels/DFloat11 at 4577338 (`CHANGELOG.md` has the dates and the
 6. **Device check before each launch**: a unit whose tensors are not all on one CUDA device raises `RuntimeError`
    instead of handing the kernel host pointers (an illegal memory access in ComfyUI, 2026-10-26, with the model kept
    on the CPU of a 4 GiB GPU).
-7. **Tests on the CPU** (`python -m unittest discover -s tests -t .`): the CPU reference of `decode.cu` against the
+7. **Every decode launched on PyTorch's current CUDA stream** (`dfloat11/streams.py`), for the official kernel, v2
+   and idx8. `dfloat11` 0.5.0 launches on CuPy's default stream, so under `torch.cuda.graph` the decode is not
+   captured and a replay reads stale weights, and on a non-default `torch.cuda.Stream` the matrix product is not
+   ordered after the decode (LeanModels/DFloat11 issue #44, 2026-12-09).
+8. **Tests on the CPU** (`python -m unittest discover -s tests -t .`): the CPU reference of `decode.cu` against the
    source weights of a synthetic unit, the multi-code tables of the decoder against that reference window by window,
-   the decoder selection, the idx8 path, the loader rule of item 5 and the device check, with stand-ins for cupy.
+   the decoder selection, the idx8 path, the loader rule of item 5, the device check and the launch stream, with
+   stand-ins for cupy.
    Mutants in `tests/MUTANTS.md`.
 
 ~~**Status, 2026-10-20:** the integrated form of item 3 (inside this package rather than as a patch) has not run on a

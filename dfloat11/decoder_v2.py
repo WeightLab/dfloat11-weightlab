@@ -20,6 +20,8 @@ launch arguments, keyed by the buffers' addresses, so a unit that moves rebuilds
 import cupy as cp
 import numpy as np
 
+from .streams import torch_stream
+
 FAST_BITS = 12
 BITS = 11  # table width used by the decoder (the df11-kernels default)
 
@@ -345,5 +347,5 @@ def decode_unit(module, out_ptr, n_elements, bits=BITS):
         )
         hit = (key, tabs["grid"], args, tabs["shared"])
         object.__setattr__(module, "_df11_v2_launch", hit)
-    with cp.cuda.Device(module.luts.device.index):
+    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):
         _launch(kernel(), hit[1], (THREADS,), hit[2], hit[3])
