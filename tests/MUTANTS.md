@@ -121,8 +121,11 @@ v2's `n_gaps`, idx8's table move to the unit's device) are listed here as known 
 
 | mutant | change | test | observed |
 |---|---|---|---|
-| L8 | every unit checked for the DF11 fields, idx8 units too | test_real_idx8_file_loads | see the log |
-| L9 | offloaded fields not counted by the field check | test_idx8_unit_missing_a_field_is_an_error | see the log |
-| U7 | buffers not counted when an unexpected tensor is present | test_extra_tensor_with_a_missing_buffer_is_an_error | see the log |
+| L8 | every unit checked for the DF11 fields, idx8 units too | test_idx8_unit_missing_a_field_is_an_error (and test_real_idx8_file_loads) | FAIL: the wrong fields reported |
+| L9 | offloaded fields not counted by the field check | test_idx8_unit_missing_a_field_is_an_error | FAIL: ValueError not raised for the offloaded unit |
+| U7 | buffers not counted when an unexpected tensor is present | test_extra_tensor_with_a_missing_buffer_is_an_error | FAIL: ValueError not raised |
 
 `tests/testdata/idx8/` is idx8-kernels' `cuda/testdata/idx8` (fe24eab): a real df11pack 0.1.1 idx8 file, one unit.
+
+All 46 mutants run at 0a98705 (`tests/mutants_run.log`; its header says "with uncommitted changes" because the log
+itself was being rewritten): every one but R2 makes its test fail.

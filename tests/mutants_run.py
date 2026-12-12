@@ -123,7 +123,7 @@ def header():
                            "except ImportError: tv = 'none'\nprint(sys.version.split()[0], numpy.__version__, torch.__version__, tv)"],
                           capture_output=True, text=True).stdout.split()
     print(f"# {datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%MZ}, commit {git('rev-parse', '--short', 'HEAD')}"
-          f"{' with uncommitted changes' if git('status', '--porcelain', '--untracked-files=no') else ''}; python, numpy,"
+          f"{' with uncommitted changes' if git('status', '--porcelain', '--untracked-files=no', '--', '.', ':!tests/mutants_run.log') else ''}; python, numpy,"
           f" torch, transformers: {' '.join(vers)}")
 
 

@@ -1,4 +1,4 @@
-# 2026-12-12T16:38Z, commit 2b738b0 with uncommitted changes; python, numpy, torch, transformers: 3.12.16 2.5.5 2.14.1+cpu 5.17.0
+# 2026-12-12T17:01Z, commit 0a98705 with uncommitted changes; python, numpy, torch, transformers: 3.12.16 2.5.5 2.14.1+cpu 5.17.0
 R1 (dfloat11/decoder_v2.py: 'return (cum[0] | (cum[1] << 4)).astype(np.uint16)' -> 'return (cum[0]).astype(np.uint16)') tests.test_reference
     FAIL: test_every_window_with_multi_code_tables (tests.test_reference.LargeExponents.test_every_window_with_multi_code_tables)
     AssertionError: Lists differ: [129,[77 chars]29, 130, 129, 129, 131, 129, 131, 131, 130, 129, 129] != [129,[77 chars]29, 130, 129, 129, 131, 129, 131, 131, 130, 129, 129, 129, 128]
@@ -15,7 +15,7 @@ D1 (dfloat11/dfloat11.py: "if _decoder == 'v2':\n        decoder_v2.decode_uni" 
     FAILED (failures=1)
 D2 (dfloat11/dfloat11.py: 'decoder_v2.decode_unit(module, reconstructed.data_' -> 'decoder_v2.decode_unit(module, reconstru') tests.test_dispatch
     FAIL: test_v2_routes_to_decoder_v2 (tests.test_dispatch.Dispatch.test_v2_routes_to_decoder_v2)
-    AssertionError: Lists differ: [(nam[421 chars]ect at 0x7c62155db1d0>, shared_mem_size=777), 429110080, 4000)] != [(nam[421 chars]ect at 0x7c62155db1d0>, shared_mem_size=777), 429110080, 3000)]
+    AssertionError: Lists differ: [(nam[421 chars]ect at 0x7616df8054f0>, shared_mem_size=777), 153558784, 4000)] != [(nam[421 chars]ect at 0x7616df8054f0>, shared_mem_size=777), 153558784, 3000)]
     FAILED (failures=1)
 D3 (dfloat11/dfloat11.py: 'if name not in DECODERS:\n        raise ValueError' -> 'if False:\n        raise ValueError') tests.test_dispatch
     FAIL: test_set_decoder_validates (tests.test_dispatch.Dispatch.test_set_decoder_validates)
@@ -35,7 +35,7 @@ I2 (dfloat11/dfloat11.py: 'if decoder_idx8.is_idx8(module):  # an idx8 unit' -> 
 I3 (dfloat11/decoder_idx8.py: "if 'encoded_exponent' in off:" -> 'if False:') tests.test_idx8
     FAIL: test_prepare_keeps_a_pinned_copy_pinned (tests.test_idx8.Idx8.test_prepare_keeps_a_pinned_copy_pinned)
     AssertionError: Lists differ: [] != [20]
-    FAILED (failures=2)
+    FAILED (failures=2, errors=1)
 U1 (dfloat11/dfloat11.py: 'if not_loaded:\n        problems +=' -> 'if True:\n        problems +=') tests.test_unexpected
     ERROR: test_extra_tensor_ignored_when_all_weights_load (tests.test_unexpected.Unexpected.test_extra_tensor_ignored_when_all_weights_load)
     ERROR: test_tied_weight_counts_as_loaded (tests.test_unexpected.Unexpected.test_tied_weight_counts_as_loaded)
@@ -43,7 +43,7 @@ U1 (dfloat11/dfloat11.py: 'if not_loaded:\n        problems +=' -> 'if True:\n  
 U2 (dfloat11/dfloat11.py: 'not_loaded = [k for k, t in state.items()' -> 'not_loaded = [k for k, t in {}.items()') tests.test_unexpected
     FAIL: test_missing_weight_without_extra_tensor_is_an_error (tests.test_unexpected.Unexpected.test_missing_weight_without_extra_tensor_is_an_error)
     AssertionError: ValueError not raised
-    FAILED (failures=2)
+    FAILED (failures=3)
 U3 (dfloat11/dfloat11.py: '(problems if parts[-1] in df11_suffixes else unexp' -> '(unexpected)') tests.test_unexpected
     FAIL: test_df11_tensor_without_module_is_an_error (tests.test_unexpected.Unexpected.test_df11_tensor_without_module_is_an_error)
     AssertionError: ValueError not raised
@@ -141,6 +141,18 @@ L6 (dfloat11/dfloat11.py: 'break  # the first matching' -> 'pass  # the first ma
     FAILED (errors=1)
 L7 (dfloat11/dfloat11.py: 'if lacking:' -> 'if False:') tests.test_loader
     FAIL: test_unit_missing_a_field_is_an_error (tests.test_loader.Loader.test_unit_missing_a_field_is_an_error)
+    AssertionError: ValueError not raised
+    FAILED (failures=1)
+L8 (dfloat11/dfloat11.py: "(idx8_unit_fields if 'idx8_lengths' in have else d" -> 'df11_unit_fields') tests.test_idx8
+    FAIL: test_idx8_unit_missing_a_field_is_an_error (tests.test_idx8.Idx8.test_idx8_unit_missing_a_field_is_an_error)
+    AssertionError: "idx8_superblocks not in the checkpoint" does not match "1 part(s) of the DFloat11 checkpoint could not be loaded into Module; the model would run with uninitialized weights:
+    FAILED (failures=1, errors=1)
+L9 (dfloat11/dfloat11.py: "| set(getattr(module, 'offloaded_tensors', {}))" -> '') tests.test_idx8
+    FAIL: test_idx8_unit_missing_a_field_is_an_error (tests.test_idx8.Idx8.test_idx8_unit_missing_a_field_is_an_error)
+    AssertionError: ValueError not raised
+    FAILED (failures=1)
+U7 (dfloat11/dfloat11.py: 'and (unexpected or k in params)]' -> 'and k in params]') tests.test_unexpected
+    FAIL: test_extra_tensor_with_a_missing_buffer_is_an_error (tests.test_unexpected.Unexpected.test_extra_tensor_with_a_missing_buffer_is_an_error)
     AssertionError: ValueError not raised
     FAILED (failures=1)
 I4 (dfloat11/decoder_idx8.py: 'words.pin_memory() if cpu.is_pinned() else words' -> 'words') tests.test_idx8
