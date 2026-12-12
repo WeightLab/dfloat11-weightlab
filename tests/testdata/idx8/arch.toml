@@ -1,0 +1,10 @@
+name = "synth-large-exponents"
+layout = "transformers"
+format_version = "0.2.0"
+threads_per_block = [512]
+bytes_per_thread = 8
+source = "idx8-intel test data: one synthetic unit with large exponents"
+
+[[unit]]
+pattern = 'model\.layers\.\d+\.mlp'
+attrs = ["up_proj", "down_proj"]

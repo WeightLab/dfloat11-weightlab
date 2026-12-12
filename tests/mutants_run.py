@@ -89,6 +89,12 @@ MUTANTS = [
     ("L6", "dfloat11/dfloat11.py", "                                break  # the first matching",
      "                                pass  # the first matching", "tests.test_loader"),
     ("L7", "dfloat11/dfloat11.py", "            if lacking:\n", "            if False:\n", "tests.test_loader"),
+    # final review of 2026-12-12: the field check for idx8 and offloaded units; buffers counted with an unexpected tensor
+    ("L8", "dfloat11/dfloat11.py", "(idx8_unit_fields if 'idx8_lengths' in have else df11_unit_fields)",
+     "df11_unit_fields", "tests.test_idx8"),
+    ("L9", "dfloat11/dfloat11.py", " | set(getattr(module, 'offloaded_tensors', {}))\n", "\n", "tests.test_idx8"),
+    ("U7", "dfloat11/dfloat11.py", "                  and (unexpected or k in params)]", "                  and k in params]",
+     "tests.test_unexpected"),
     ("I4", "dfloat11/decoder_idx8.py", "words.pin_memory() if cpu.is_pinned() else words", "words", "tests.test_idx8"),
     ("S13", "dfloat11/decoder_v2.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        _launch(kernel(),",
      "    fn = kernel()\n    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        _launch(fn,",

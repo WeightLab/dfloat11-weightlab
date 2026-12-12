@@ -1,0 +1,18 @@
+{
+  "df11pack_idx8_config": {
+    "version": "0.2.0",
+    "threads_per_block": [
+      512
+    ],
+    "bytes_per_thread": 8,
+    "pattern_dict": {
+      "model\\.layers\\.\\d+\\.mlp": [
+        "up_proj",
+        "down_proj"
+      ]
+    },
+    "index": "idx8",
+    "idx8_block": 64,
+    "idx8_superblock": 32
+  }
+}

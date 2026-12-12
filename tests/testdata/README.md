@@ -6,3 +6,7 @@ of the exponents >= 128). `df11/` is its DF11 compression by df11pack 0.1.1 (def
 arch.toml`). On it the old fast_lut returned wrong short codes (`dfloat11/decoder_v2.py`, fast_lut docstring). Used by
 test_reference.py `LargeExponents`. `arch.toml` names df11-new-decoders, the old name of df11-kernels' `cuda/`, where
 these files were made; it is kept as it was used.
+
+`idx8/` is idx8-kernels' [`cuda/testdata/idx8`](https://github.com/WeightLab/idx8-kernels/tree/main/cuda/testdata) (at
+fe24eab): the same kind of unit compressed by df11pack 0.1.1 `--index idx8 --safe`, with its `arch.toml`. Used by
+test_idx8.py to load a real idx8 file through the loader.

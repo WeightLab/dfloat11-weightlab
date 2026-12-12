@@ -7,7 +7,8 @@ is not; a tied weight counts as loaded through the tensor it shares.
 
 Mutants (tests/MUTANTS.md): U1 every unexpected tensor is an error again; U2 unloaded weights never found; U3 DFloat11
 tensors without a module only reported; U4 the shared-storage check dropped; U5 the check runs only with an unexpected
-tensor (the code before 2026-12-12); U6 buffers count like parameters.
+tensor (the code before 2026-12-12); U6 buffers count like parameters; U7 buffers not counted
+even with an unexpected tensor.
 
     python -m unittest tests.test_unexpected
 """
@@ -83,6 +84,16 @@ class Unexpected(unittest.TestCase):
         model.register_buffer("scale", torch.ones(4))  # set at construction, not in the checkpoint
         m = self._load(model, {"a.weight": torch.ones(4, 4), "b.weight": torch.ones(4, 4)})
         self.assertTrue(torch.equal(m.scale, torch.ones(4)))
+
+    def test_extra_tensor_with_a_missing_buffer_is_an_error(self):
+        """With a checkpoint tensor that found no module, a buffer left unloaded counts too: it may be the one that
+        tensor was meant for."""
+        import torch
+        model = self._model()
+        model.register_buffer("scale", torch.ones(4))
+        with self.assertRaises(ValueError) as e:
+            self._load(model, {"a.weight": torch.ones(4, 4), "b.weight": torch.ones(4, 4), "old.scale": torch.ones(4)})
+        self.assertIn("scale: in the model, not loaded", str(e.exception))
 
     def test_tied_weight_without_extra_tensor_counts_as_loaded(self):
         import torch

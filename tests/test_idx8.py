@@ -4,12 +4,14 @@ decoder choice, and a DFloat11 unit does not; prepare_unit converts the offloade
 and rejects blocks other than 64. The decoding itself is checked on a GPU against the source weights.
 
 Mutants (tests/MUTANTS.md): I1 words_be without the byte swap; I2 _decode_unit ignores idx8 units; I3 prepare_unit
-converts the GPU buffer even when the unit is offloaded; I4 the converted copy not pinned again (2026-12-12).
+converts the GPU buffer even when the unit is offloaded; I4 the converted copy not pinned again; L8, L9
+the loader's field check on a real idx8 file, in place and offloaded (2026-12-12).
 
     python -m unittest tests.test_idx8
 """
 import importlib
 import types
+import os
 import unittest
 
 import numpy as np
@@ -100,6 +102,48 @@ class Idx8(unittest.TestCase):
                     unittest.mock.patch.object(torch.Tensor, "pin_memory", pin):
                 self.I.prepare_unit(u)
             self.assertEqual(pinned, want, f"original pinned: {was_pinned}")
+
+    def _load_fixture(self, drop=None, **kw):
+        """Loads tests/testdata/idx8 (a real df11pack idx8 file, one unit) into a module tree of its layout with the
+        package's loader, without `drop` if given."""
+        import json
+        import shutil
+        import tempfile
+
+        import torch
+        from safetensors.torch import load_file, save_file
+        src = os.path.join(os.path.dirname(__file__), "testdata", "idx8")
+        with open(os.path.join(src, "config.json")) as f:
+            config = json.load(f)["df11pack_idx8_config"]
+        mlp = torch.nn.Module()
+        mlp.up_proj = torch.nn.Linear(256, 256, bias=False, dtype=torch.bfloat16)
+        mlp.down_proj = torch.nn.Linear(256, 256, bias=False, dtype=torch.bfloat16)
+        model = torch.nn.Module()
+        model.model = torch.nn.Module()
+        model.model.layers = torch.nn.ModuleList([torch.nn.Module()])
+        model.model.layers[0].mlp = mlp
+        with tempfile.TemporaryDirectory() as d:
+            for name in os.listdir(src):
+                if name.endswith(".safetensors"):
+                    t = load_file(os.path.join(src, name))
+                    t.pop(drop, None)
+                    save_file(t, os.path.join(d, name))
+                else:
+                    shutil.copy(os.path.join(src, name), d)
+            self.D.load_and_replace_tensors(model, d, config, **kw)
+        return mlp
+
+    def test_real_idx8_file_loads(self):
+        """A df11pack idx8 file (empty escape tables) passes the loader's field check, in place and offloaded."""
+        self.assertTrue(self._load_fixture()._idx8_ready)
+        self.assertTrue(self._load_fixture(cpu_offload=True, pin_memory=False)._idx8_ready)
+
+    def test_idx8_unit_missing_a_field_is_an_error(self):
+        """An idx8 unit missing one of its own fields is a load error, in place and offloaded (recheck of
+        2026-12-12)."""
+        for kw in ({}, {"cpu_offload": True, "pin_memory": False}):
+            with self.assertRaisesRegex(ValueError, "idx8_superblocks not in the checkpoint"):
+                self._load_fixture(drop="model.layers.0.mlp.idx8_superblocks", **kw)
 
     def test_prepare_rejects_other_blocks(self):
         with self.assertRaises(ValueError):

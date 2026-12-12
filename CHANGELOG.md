@@ -41,7 +41,8 @@ Evidence lives in [WeightLab/df11-kernels](https://github.com/WeightLab/df11-ker
 - 2026-12-12 (C4): the three kernels (v2, idx8, `decode.ptx`) are loaded once per GPU, on first use there; they were
   loaded once for the whole process, and on a second GPU the launch would get a function of the first GPU's context
   (not run on more than one GPU). `decode.ptx` is no longer loaded at import.
-- 2026-12-12 (C7): `prepare_unit` keeps a pinned offloaded idx8 stream pinned (not tested, see tests/MUTANTS.md).
+- 2026-12-12 (C7): `prepare_unit` keeps a pinned offloaded idx8 stream pinned ~~(not tested, see tests/MUTANTS.md)~~
+  (tested since the recheck, mutant I4).
 - 2026-12-12 (C6, C12): the CPU tests check the device of every launch and copy (S5-S12); the tests restore
   `DFLOAT11_DECODER` after importing with it.
 - 2026-12-12 (C8): a MoE checkpoint loaded into its base model (`bfloat16_model=Qwen3MoeModel`) finds its experts

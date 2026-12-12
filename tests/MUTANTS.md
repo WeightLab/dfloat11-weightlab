@@ -76,8 +76,9 @@ Every earlier mutant rerun the same day with the same outcome (`tests/mutants_ru
 | S12 | the same for `decode.ptx` | test_kernels_loaded_once_per_device | FAIL: one cache entry |
 
 The stand-in for cupy now tracks the current device and records the device and stream of each launch and each
-`cp.asarray`; the units of tests/test_stream.py sit on cuda:1, with one stream handle per device. Not tested:
-`prepare_unit` keeping an offloaded idx8 stream pinned (C7), since `pin_memory` needs CUDA. Every earlier mutant
+`cp.asarray`; the units of tests/test_stream.py sit on cuda:1, with one stream handle per device. ~~Not tested:
+`prepare_unit` keeping an offloaded idx8 stream pinned (C7), since `pin_memory` needs CUDA.~~ Tested since the recheck
+with `is_pinned` and `pin_memory` stood in (I4, below). Every earlier mutant
 rerun the same day with the same outcome (`tests/mutants_run.log`); R2 still survives (above).
 
 ## 2026-12-12, later (tests/test_loader.py: the loader on transformers 5, REVIEW C5, C8)
@@ -91,7 +92,8 @@ Run with transformers 5.17.0 and torch 2.14.1 (CPU).
 | L3 | the fused-expert plan never found | every test | ERROR in setUpClass: the model does not load |
 | L4 | the experts' path not adjusted to the model's base-model prefix (C8) | test_into_the_base_model | ERROR: the model does not load |
 
-Not tested: the `break` after the first matching pattern (C10); no pattern dict here has two patterns for one unit.
+~~Not tested: the `break` after the first matching pattern (C10); no pattern dict here has two patterns for one
+unit.~~ Tested since the recheck (L6, below).
 All 35 mutants in `tests/mutants_run.log`; every one but R2 makes its test fail.
 
 ## 2026-12-12, recheck (REVIEW_2026-12-12.md "Recheck")
@@ -114,3 +116,13 @@ All 43 mutants in the log; every one but R2 makes its test fail. Mutants the rec
 predates this review (the 48 KB opt-in call itself, `shared_mem_size`'s factor, `pin_memory` at load,
 `from_pretrained(decoder=...)`, the `cpu_offload_blocks` count, the missing-experts error, the experts hook's skip,
 v2's `n_gaps`, idx8's table move to the unit's device) are listed here as known gaps, not tested yet.
+
+## 2026-12-12, final review
+
+| mutant | change | test | observed |
+|---|---|---|---|
+| L8 | every unit checked for the DF11 fields, idx8 units too | test_real_idx8_file_loads | see the log |
+| L9 | offloaded fields not counted by the field check | test_idx8_unit_missing_a_field_is_an_error | see the log |
+| U7 | buffers not counted when an unexpected tensor is present | test_extra_tensor_with_a_missing_buffer_is_an_error | see the log |
+
+`tests/testdata/idx8/` is idx8-kernels' `cuda/testdata/idx8` (fe24eab): a real df11pack 0.1.1 idx8 file, one unit.
