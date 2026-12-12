@@ -7,8 +7,9 @@ split of attention units, and the 8 zero bytes the loader appends to `gaps`.
 No GPU: `compress_model` runs without its GPU check, and `_decode_unit` is replaced by a CPU decode of each unit with
 tests/reference.py (DFloat11's own decoding, window by window), so the kernels are not under test here.
 
-Mutants (tests/MUTANTS.md, L1-L4): the `gaps` padding removed; the decoded expert not copied into the fused
-parameter; the fused-expert plan never found; the experts' path not adjusted to the model's base-model prefix.
+Mutants (tests/MUTANTS.md, L1-L7): the `gaps` padding removed; the decoded expert not copied into the fused
+parameter; the fused-expert plan never found; the base-model prefix not stripped (L4) or not added (L5); no `break`
+after the first matching pattern (L6); a unit missing a field not reported (L7).
 
     python -m unittest tests.test_loader
 """
@@ -80,12 +81,16 @@ class Loader(unittest.TestCase):
             cls.tmp.cleanup()
 
     @classmethod
-    def _compress(cls, source, path):
-        """Compresses `source` in transformers 4's layout: each fused experts module split back into one module per
-        expert (gate_up_proj[e] = cat(gate, up), down_proj[e] = down, as transformers 5's conversion builds them)."""
+    def _compress(cls, source, path, base=False, extra_patterns=()):
+        """Compresses `source` (its base model if `base`, names without `model.`) in transformers 4's layout: each
+        fused experts module split back into one module per expert (gate_up_proj[e] = cat(gate, up), down_proj[e] =
+        down, as transformers 5's conversion builds them). `extra_patterns` are added to the config's pattern dict
+        after the compression (patterns that match units already matched)."""
         torch, nn = cls.torch, cls.torch.nn
-        model = copy.deepcopy(source)
-        for layer in model.model.layers:
+        model = copy.deepcopy(source.model if base else source)
+        if base:
+            model.config = source.config
+        for layer in model.layers if base else model.model.layers:
             fused = layer.mlp.experts
             n, two_i, hidden = fused.gate_up_proj.shape
             experts = nn.ModuleList()
@@ -99,20 +104,22 @@ class Loader(unittest.TestCase):
                     setattr(m, name, lin)
                 experts.append(m)
             layer.mlp.experts = experts
+        prefix = "" if base else r"model\."
         pattern_dict = {
-            r"model\.layers\.\d+\.self_attn": ["q_proj", "k_proj", "v_proj", "o_proj"],
-            r"model\.layers\.\d+\.mlp\.experts\.\d+": ["gate_proj", "up_proj", "down_proj"],
+            prefix + r"layers\.\d+\.self_attn": ["q_proj", "k_proj", "v_proj", "o_proj"],
+            prefix + r"layers\.\d+\.mlp\.experts\.\d+": ["gate_proj", "up_proj", "down_proj"],
         }
         cls.D.compress_model(model, pattern_dict, path, save_single_file=True, check_correctness=False)
         with open(os.path.join(path, "config.json")) as f:
             df11 = json.load(f)["dfloat11_config"]
+        df11["pattern_dict"].update(dict(extra_patterns))
         config = source.config.to_dict()
         config["dfloat11_config"] = df11
         with open(os.path.join(path, "config.json"), "w") as f:
             json.dump(config, f)
 
     def test_units_found(self):
-        """Every attention block and every expert became a DFloat11 unit (16 for 2 layers of 4 experts + attention)."""
+        """Every attention block and every expert became a DFloat11 unit: 10 (2 layers of 4 experts + attention)."""
         units = [n for n, m in self.model.named_modules() if hasattr(m, "encoded_exponent")]
         self.assertEqual(len(units), 2 + 2 * 4, units)
 
@@ -151,6 +158,51 @@ class Loader(unittest.TestCase):
             want = self.source.model(ids).last_hidden_state
             got = model(ids).last_hidden_state
         self.assertTrue(torch.equal(want, got), f"largest difference {(want - got).abs().max().item()}")
+
+    def _logits_equal(self, model, source=None):
+        torch = self.torch
+        ids = torch.randint(0, 128, (2, 12), generator=torch.Generator().manual_seed(1))
+        with torch.no_grad():
+            want, got = (source or self.source)(ids).logits, model(ids).logits
+        self.assertTrue(torch.equal(want, got), f"largest difference {(want - got).abs().max().item()}")
+
+    def test_base_model_checkpoint_into_the_full_model(self):
+        """A checkpoint of the base model (names without `model.`, tied embeddings, so the full model's head is the
+        embedding) loaded into the full model: the experts are found under the base-model prefix (REVIEW C8)."""
+        from transformers import Qwen3MoeForCausalLM
+        torch = self.torch
+        config = copy.deepcopy(self.source.config)
+        config.tie_word_embeddings = True
+        torch.manual_seed(2)
+        tied = Qwen3MoeForCausalLM._from_config(config, dtype=torch.bfloat16).eval()
+        with tempfile.TemporaryDirectory() as d:
+            self._compress(tied, d, base=True)
+            model = self.D.DFloat11Model.from_pretrained(d, device="cpu")
+        self._logits_equal(model, tied)
+
+    def test_two_patterns_for_one_unit(self):
+        """A pattern dict whose second pattern matches a unit the first already matched: the first sets the unit up
+        (REVIEW C10; before, the second deleted its weights again and raised)."""
+        with tempfile.TemporaryDirectory() as d:
+            self._compress(self.source, d, extra_patterns={r"model\.layers\.0\.self_attn": ["q_proj", "k_proj",
+                                                                                         "v_proj", "o_proj"]})
+            model = self.D.DFloat11Model.from_pretrained(d, device="cpu")
+        self._logits_equal(model)
+
+    def test_unit_missing_a_field_is_an_error(self):
+        """A unit whose `gaps` is not in the checkpoint (a missing shard) is an error at load, not at the first
+        forward (recheck of 2026-12-12)."""
+        import shutil
+
+        from safetensors.torch import load_file, save_file
+        with tempfile.TemporaryDirectory() as d:
+            tensors = load_file(os.path.join(self.dir, "model.safetensors"))
+            del tensors["model.layers.1.mlp.experts.2.gaps"]
+            save_file(tensors, os.path.join(d, "model.safetensors"))
+            shutil.copy(os.path.join(self.dir, "config.json"), d)
+            with self.assertRaisesRegex(ValueError, r"experts.2 \(DFloat11 unit\): gaps not in the checkpoint"):
+                self.D.DFloat11Model.from_pretrained(d, device="cpu")
+
 
 if __name__ == "__main__":
     unittest.main()

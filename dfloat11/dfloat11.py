@@ -137,6 +137,11 @@ class TensorManager:
         return new_tensor
 
 
+# the fields a unit needs, by format: a unit missing one is a load error
+df11_unit_fields = ('luts', 'encoded_exponent', 'sign_mantissa', 'output_positions', 'gaps')
+idx8_unit_fields = ('luts', 'encoded_exponent', 'sign_mantissa', 'idx8_meta', 'idx8_lengths', 'idx8_superblocks',
+                    'idx8_escape_blocks', 'idx8_escape_lengths')
+
 # the unit tensors a kernel reads (DFloat11 and idx8 units)
 kernel_tensor_names = (
     'luts', 'encoded_exponent', 'sign_mantissa', 'output_positions', 'gaps',
@@ -572,8 +577,9 @@ def load_and_replace_tensors(
                     new_unit = None
                     problems.append(
                         f"{unit} (DFloat11 unit): transformers {transformers_version} converts this module's "
-                        f"weights into another layout (for example MoE experts fused into one tensor), which "
-                        f"DFloat11 does not support yet; transformers<5 loads it"
+                        f"weights into another layout that this loader cannot place (fused MoE experts built by "
+                        f"other operations than stacking and concatenating, or whose experts module is not in "
+                        f"the model, with or without its base-model prefix); transformers<5 loads it"
                     )
                 elif new_weight_key.endswith(inside):
                     new_unit = new_weight_key[: -len(inside)]
@@ -728,6 +734,17 @@ def load_and_replace_tensors(
             problems.append(f"{experts_path}: experts {missing} are not in the DFloat11 checkpoint")
         experts.register_forward_pre_hook(get_experts_hook(threads_per_block, bytes_per_thread), with_kwargs=True)
 
+    # A unit with only some of its fields (a unit split across shards, one of them missing) would load and then fail
+    # at its first forward: an error here instead (recheck of 2026-12-12).
+    for name, module in model.named_modules():
+        have = set(dict(module.named_buffers(recurse=False))) | set(getattr(module, 'offloaded_tensors', {}))
+        if 'encoded_exponent' in have:
+            lacking = [f for f in (idx8_unit_fields if 'idx8_lengths' in have else df11_unit_fields) if f not in have]
+            if lacking:
+                problems.append(f"{name} (DFloat11 unit): {', '.join(lacking)} not in the checkpoint")
+    if problems:
+        _raise_load_problems(model, problems)
+
     for module in model.modules():
         if decoder_idx8.is_idx8(module):
             decoder_idx8.prepare_unit(module)
@@ -752,14 +769,18 @@ def load_and_replace_tensors(
               f"(every model weight is loaded): {', '.join(e.split(':')[0] for e in unexpected[:20])}", file=stderr)
 
     if problems:
-        shown = '\n  '.join(problems[:20])
-        more = f'\n  ... and {len(problems) - 20} more' if len(problems) > 20 else ''
-        raise ValueError(
-            f"{len(problems)} part(s) of the DFloat11 checkpoint could not be loaded into "
-            f"{type(model).__name__}; the model would run with uninitialized weights:\n  {shown}{more}"
-        )
+        _raise_load_problems(model, problems)
 
     return model
+
+
+def _raise_load_problems(model, problems):
+    shown = '\n  '.join(problems[:20])
+    more = f'\n  ... and {len(problems) - 20} more' if len(problems) > 20 else ''
+    raise ValueError(
+        f"{len(problems)} part(s) of the DFloat11 checkpoint could not be loaded into "
+        f"{type(model).__name__}; the model would run with uninitialized weights:\n  {shown}{more}"
+    )
 
 
 def get_no_split_classes(model, pattern_dict):

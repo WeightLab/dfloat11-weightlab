@@ -93,3 +93,24 @@ Run with transformers 5.17.0 and torch 2.14.1 (CPU).
 
 Not tested: the `break` after the first matching pattern (C10); no pattern dict here has two patterns for one unit.
 All 35 mutants in `tests/mutants_run.log`; every one but R2 makes its test fail.
+
+## 2026-12-12, recheck (REVIEW_2026-12-12.md "Recheck")
+
+`tests/mutants_run.log` now starts with its date, commit and library versions.
+
+| mutant | change | test | observed |
+|---|---|---|---|
+| L5 | the base-model prefix not added (a base-model checkpoint loaded into the full model, C8) | test_base_model_checkpoint_into_the_full_model | ERROR: the model does not load |
+| L6 | no `break` after the first matching pattern (C10) | test_two_patterns_for_one_unit | ERROR: the second pattern deletes the weights again |
+| L7 | a unit missing a field not reported | test_unit_missing_a_field_is_an_error | FAIL: ValueError not raised |
+| I4 | the converted offloaded copy not pinned again (C7) | test_prepare_keeps_a_pinned_copy_pinned | FAIL: not pinned |
+| S13 | v2's kernel looked up before entering the unit's device (C4) | test_each_launch_uses_its_devices_kernel | FAIL: device 0's function launched on device 1 |
+| S14 | the same for idx8 | test_each_launch_uses_its_devices_kernel | FAIL: the same |
+| S15 | the shared-memory opt-in remembered for any function, not per function | test_each_launch_uses_its_devices_kernel | FAIL: device 1's function not opted in |
+| S16 | v2's tables not rebuilt on another device (C9) | test_v2_tables_rebuilt_on_another_device | FAIL: no copy on device 0 |
+
+The stand-in for cupy now gives each loaded module its own function, which remembers the device it was loaded on.
+All 43 mutants in the log; every one but R2 makes its test fail. Mutants the recheck found surviving in code that
+predates this review (the 48 KB opt-in call itself, `shared_mem_size`'s factor, `pin_memory` at load,
+`from_pretrained(decoder=...)`, the `cpu_offload_blocks` count, the missing-experts error, the experts hook's skip,
+v2's `n_gaps`, idx8's table move to the unit's device) are listed here as known gaps, not tested yet.

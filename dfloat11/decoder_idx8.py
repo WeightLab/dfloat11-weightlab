@@ -5,12 +5,15 @@ DFloat11 file: only this package reads it.
 
 The kernel is decode_idx8_v4s3 of WeightLab/idx8-kernels (cuda/kernels.py at 0412743, MIT): one thread per block of
 64 weights, its start found by a warp prefix sum over the block lengths, up to three codes per 12-bit lookup
-(multi_lut), DF11's own tables for longer codes. Exact against the source weights on Qwen3-0.6B/8B/14B and three more
-families (A100, H100, L40S; idx8-kernels/cuda/README.md "Tested on") and on a GTX 1050 Ti (2026-10-26).
+(multi_lut), DF11's own tables for longer codes. In idx8-kernels the idx8 decode was exact against the source weights
+on Qwen3-0.6B/8B/14B and three more families (A40, A100, H100, L40S; idx8-kernels cuda/README.md "Tested on", each
+result naming its kernel version), and v4 at 256 threads on Qwen3-0.6B on a GTX 1050 Ti (2026-10-26); inside this
+package, in ComfyUI (README item 4).
 
 `prepare_unit` converts a unit once after loading: the exponent stream becomes big-endian u32 words padded by two
 words (the kernel's peek32 reads one word ahead), and the index tensors are kept as raw bytes; then `decode_unit`
-launches the kernel. Launch arguments are cached per unit, keyed by every pointer and size.
+launches the kernel. Launch arguments are cached per unit, keyed by every buffer address, the output pointer, the
+element count and the thread count.
 """
 import math
 

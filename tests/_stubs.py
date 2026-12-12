@@ -54,22 +54,33 @@ def install():
             current[0] = self._saved
             return False
 
-    def _decode(grid, block, shared_mem, args):
-        launches.append((grid, block, shared_mem, list(args)))
-        streams.append(current[0])
-        devices.append(device[0])
+    calls = []  # (device the function was loaded on, device at launch, stream at launch) of every launch
+
+    class Function:
+        """A loaded kernel: it belongs to the device that was current when its module was made."""
+
+        def __init__(self, official):
+            self.official, self.device = official, device[0]
+
+        def __call__(self, grid, block, args=None, shared_mem=0):
+            calls.append((self.device, device[0], current[0]))
+            if self.official:
+                launches.append((grid, block, shared_mem, list(args)))
+                streams.append(current[0])
+                devices.append(device[0])
 
     class RawModule:
         def __init__(self, path=None, code=None, backend=None, options=None):
-            pass
+            self._fn = Function(official=path is not None)  # decode.ptx is loaded by path, the others from source
 
         def get_function(self, name):
-            return _decode
+            return self._fn
 
     cp = types.ModuleType("cupy")
     cp._stub, cp._launches, cp._streams, cp._devices, cp._uploads = True, launches, streams, devices, uploads
     cp._current_stream = lambda: current[0]
     cp._current_device = lambda: device[0]
+    cp._calls = calls
     cp.RawModule = RawModule
     cp.cuda = types.SimpleNamespace(Device=_Dev, ExternalStream=ExternalStream, runtime=types.SimpleNamespace(is_hip=False))
     def asarray(a):

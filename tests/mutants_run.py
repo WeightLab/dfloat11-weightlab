@@ -83,6 +83,22 @@ MUTANTS = [
      "    if True:\n        return None", "tests.test_loader"),
     ("L4", "dfloat11/dfloat11.py", "    if model is not None and not _has_module(model, experts_path):",
      "    if False:", "tests.test_loader"),
+    # recheck of 2026-12-12: the add-prefix branch, the first-match break, a unit missing a field
+    ("L5", "dfloat11/dfloat11.py", "        elif prefix != '.' and _has_module(model, prefix + experts_path):",
+     "        elif False:", "tests.test_loader"),
+    ("L6", "dfloat11/dfloat11.py", "                                break  # the first matching",
+     "                                pass  # the first matching", "tests.test_loader"),
+    ("L7", "dfloat11/dfloat11.py", "            if lacking:\n", "            if False:\n", "tests.test_loader"),
+    ("I4", "dfloat11/decoder_idx8.py", "words.pin_memory() if cpu.is_pinned() else words", "words", "tests.test_idx8"),
+    ("S13", "dfloat11/decoder_v2.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        _launch(kernel(),",
+     "    fn = kernel()\n    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        _launch(fn,",
+     "tests.test_stream"),
+    ("S14", "dfloat11/decoder_idx8.py", "    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        kernel()(",
+     "    fn = kernel()\n    with cp.cuda.Device(module.luts.device.index), torch_stream(module.luts.device):\n        fn(",
+     "tests.test_stream"),
+    ("S15", "dfloat11/decoder_v2.py", "_max_shared.get(id(fn), 0) < shared", "max(_max_shared.values(), default=0) < shared",
+     "tests.test_stream"),
+    ("S16", "dfloat11/decoder_v2.py", ' or tabs["device"] != module.luts.device:', ":", "tests.test_stream"),
 ]
 
 
@@ -93,7 +109,20 @@ def run(test):
     return lines[-3:] or r.stderr.splitlines()[-2:]
 
 
+def header():
+    """Date, commit (and whether the tree had changes) and library versions, for the log (NORMS 1.4)."""
+    import datetime
+    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()  # noqa: E731
+    vers = subprocess.run([sys.executable, "-c", "import sys, numpy, torch\ntry:\n import transformers as t; tv = t.__version__\n"
+                           "except ImportError: tv = 'none'\nprint(sys.version.split()[0], numpy.__version__, torch.__version__, tv)"],
+                          capture_output=True, text=True).stdout.split()
+    print(f"# {datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%MZ}, commit {git('rev-parse', '--short', 'HEAD')}"
+          f"{' with uncommitted changes' if git('status', '--porcelain', '--untracked-files=no') else ''}; python, numpy,"
+          f" torch, transformers: {' '.join(vers)}")
+
+
 def main():
+    header()
     for tag, rel, old, new, test in MUTANTS:
         p = ROOT / rel
         src = p.read_text()

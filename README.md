@@ -6,8 +6,8 @@
 [LeanModels/DFloat11](https://github.com/LeanModels/DFloat11) (Apache-2.0) at its commit 4577338 of 2025-11-24,
 carried on by WeightLab in a separate repository: the same Python package name (`dfloat11`), file format, compressor
 and loader API, with the fixes and the faster decoder listed under [What changed](#what-changed). It is not
-LeanModels' project and is not on PyPI: `pip install dfloat11` installs LeanModels' package, not this one. The loader
-fix of item 1 was also offered to LeanModels as
+LeanModels' project and is not on PyPI: `pip install dfloat11` installs LeanModels' package, not this one. The
+fixes of items 1 and 2 were also offered to LeanModels as
 [PR #43](https://github.com/LeanModels/DFloat11/pull/43) (opened 2026-09-28 from the author's fork, open on
 2026-12-12). LeanModels' README follows [below](#leanmodels-readme-at-4577338), kept as documentation of the format and
 the API.
@@ -23,7 +23,8 @@ cited by section) and in `tests/`; `CHANGELOG.md` has the dates.
 
 This installs the package `dfloat11`, version 0.5.0+weightlab.2, in place of LeanModels' `dfloat11` if that is
 installed. It needs an NVIDIA GPU, PyTorch and CuPy; CuPy compiles the v2 and idx8 kernels at their first use on each
-GPU. The usage is LeanModels' (`DFloat11Model.from_pretrained`, below), plus `decoder=`.
+GPU. The usage is LeanModels' (`DFloat11Model.from_pretrained`, below), plus `decoder=`. `examples/` is LeanModels'
+and unchanged: its `pip install` lines install LeanModels' package, and the examples were not run with this one.
 
 ## What changed
 
@@ -42,15 +43,16 @@ Relative to LeanModels/DFloat11 at 4577338:
 2. **Bounded `gaps` read.** `decode.cu`'s last thread reads one byte past the `gaps` buffer (in all 973 units of 20
    official releases, from their headers); when the buffer ends at the end of its memory segment, that read faults
    (seen once: Mistral-Nemo, model.layers.21, on an L40S). The loader pads `gaps` with 8 zero bytes; the byte read
-   never changes a decoded value.
+   never changes a decoded value (sections 5 and 7).
 3. **A faster decoder, `dfloat11/decoder_v2.py`** (`df11_decode_fast2` from df11-kernels, MIT), the default;
    `decoder="official"` or `DFLOAT11_DECODER=official` selects `decode.ptx`. Every unit the same bits as the source
-   weights, as with `decode.ptx`, on Qwen3-0.6B and Qwen3-8B (RTX 3090, A40), DeepSeek-R1-Distill-Llama-8B,
-   Mistral-Nemo-Instruct-2407 and Phi-4-reasoning-plus (L40S), and Qwen3-0.6B (GTX 1050 Ti). Speed depends on the GPU
+   weights, as with `decode.ptx`, on Qwen3-0.6B and Qwen3-8B (RTX 3090), DeepSeek-R1-Distill-Llama-8B,
+   Mistral-Nemo-Instruct-2407 and Phi-4-reasoning-plus (L40S), and Qwen3-0.6B (GTX 1050 Ti); on the A40, Qwen3-8B's
+   38 modules the same bits as `decode.ptx` decodes them inside the package. Speed depends on the GPU
    (official kernel's time / v2's): kernel alone, Qwen3-8B 1.57x on an RTX 3090, the three L40S models 0.964-0.966x,
    Qwen3-0.6B 1.90x on a GTX 1050 Ti; per generated token, Qwen3-8B 1.26x on an A40 (v2 patched into `dfloat11`
    0.5.0, transformers 4.57.6), the three models 0.975-0.979x on the L40S, Qwen3-0.6B 1.085x on the GTX 1050 Ti (in
-   this package, limited by that desktop's CPU) (sections 1, 3, 5, 9). The kernel is compiled at run time by CuPy
+   this package; our reading: that desktop's CPU sets the pace) (sections 1, 3, 5, 9). The kernel is compiled at run time by CuPy
    (NVRTC). Its source also compiles with hiprtc for AMD: df11-kernels' HIP build of it was bit for bit on an
    MI300X and a Radeon Vega iGPU (gfx90c) (sections 8, 11); this package has not run on AMD. Launch arguments are
    cached per unit; each kernel is loaded once per GPU (not run on more than one GPU).
@@ -65,28 +67,40 @@ Relative to LeanModels/DFloat11 at 4577338:
    always for a DFloat11 unit's tensor. A model parameter that the checkpoint does not fill is always an error
    (`tests/test_unexpected.py`).
 6. **Device check before each launch**: a unit whose tensors are not all on one CUDA device raises `RuntimeError`
-   instead of handing the kernel host pointers (an illegal memory access in ComfyUI, 2026-10-26, with the model kept
-   on the CPU of a 4 GiB GPU).
+   instead of handing the kernel host pointers. Found in ComfyUI on a 4 GiB GPU (2026-10-26), which left the units on
+   the CPU: an illegal memory access; with the check, a `RuntimeError` ComfyUI survives (section 10, runs 4a and 4b).
 7. **Every decode launched on PyTorch's current CUDA stream** (`dfloat11/streams.py`), for the official kernel, v2
-   and idx8, and v2's tables copied on that stream. `dfloat11` 0.5.0 launches on CuPy's default stream: under
-   `torch.cuda.graph` the decode is not captured, and a replay reads stale weights (GTX 1050 Ti, Qwen3-0.6B: 0 of 8
-   units equal to eager, no error raised); after the change, graph replay equals eager bit for bit, official and v2
-   (section 12). On a non-default `torch.cuda.Stream` the matrix product is not ordered after the decode, a race
-   reported in LeanModels/DFloat11 issue #44 (2026-12-09); it did not occur in our runs, before or after the change.
+   and idx8, and v2's tables copied on that stream. `dfloat11` 0.5.0, and this package before the change, launch on
+   CuPy's default stream, so under `torch.cuda.graph` the decode is not captured. Measured on this package before the
+   change (GTX 1050 Ti, Qwen3-0.6B): after a graph replay 0 of 8 units equal to eager, whole-model logits cosine
+   0.3256 to eager's, no error raised; after it, graph replay equals eager bit for bit, official and v2 (section 12). On a
+   non-default `torch.cuda.Stream`, by CUDA's stream semantics, the matrix product is not ordered after a decode on
+   another stream: the race reported in LeanModels/DFloat11 issue #44 (2026-12-09). Our side-stream check did not see
+   it, before or after the change, but it could not have: a race injected on purpose did not show either (no working
+   positive control, section 12).
 8. **Tests on the CPU** (`python -m unittest discover -s tests -t .`, with stand-ins for CuPy): the CPU reference of
    `decode.cu` against the source weights of a synthetic unit; the decoder's multi-code tables against that reference
    window by window; the decoder selection; the idx8 path; the loader rule of item 5; the device check; the launch
    stream and device; the loader on transformers 5 with a tiny MoE model (needs transformers 5). Mutants in
    `tests/MUTANTS.md`. The kernels themselves run only on a GPU, checked in df11-kernels.
 
-**Status, 2026-12-12:** this package, with v2 integrated, has run on one GPU, a GTX 1050 Ti (compute capability 6.1),
-with Qwen3-0.6B and transformers 5.17.0 (2026-10-26: same 128 tokens with v2 and the official kernel, all 28 modules
-the same bits; 2026-12-12: the stream runs of item 7), and in ComfyUI (item 4). Not yet run in this form on a
-datacenter GPU, on AMD or on more than one GPU. Why v2's speed ratio differs between GPUs: df11-kernels
-`cuda/SPEED_ACROSS_GPUS.md` (a hypothesis).
+## Tested on (2026-12-12)
 
-Compressing: [df11pack](https://github.com/WeightLab/df11pack) writes the same files from a BF16 checkpoint without a
-GPU; `compress_model` here is LeanModels' compressor.
+This package itself (not as a patch of `dfloat11` 0.5.0) has run on one GPU, a GTX 1050 Ti (compute capability 6.1),
+with Qwen3-0.6B, torch 2.14.1 and transformers 5.17.0:
+
+| date, commit | checks | df11-kernels `cuda/RESULTS.md` |
+|---|---|---|
+| 2026-10-26, 2026-10-27 | same 128 tokens with v2 and the official kernel, 28 of 28 modules the same bits; ComfyUI (item 4) | sections 9, 10 |
+| 2026-12-12, 614f1a4 | stream checks of item 7 | section 12 |
+| 2026-12-12, 2b738b0 (after the review fixes) | stream checks, same tokens and 28 of 28 modules, idx8 28 units bit for bit against the source | section 13 |
+
+Later commits changed the loader only (checked on the CPU, `tests/`). Not run in this form on a datacenter GPU, on AMD
+or on more than one GPU. Why v2's speed ratio differs between GPUs: df11-kernels `cuda/SPEED_ACROSS_GPUS.md` (a
+hypothesis).
+
+Compressing: [df11pack](https://github.com/WeightLab/df11pack) writes DFloat11 files from a BF16 checkpoint without a
+GPU, byte-identical to the official releases its README lists; `compress_model` here is LeanModels' compressor.
 
 ## How this was made
 

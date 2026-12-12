@@ -28,13 +28,14 @@ Evidence lives in [WeightLab/df11-kernels](https://github.com/WeightLab/df11-ker
   on a non-default stream. tests/test_stream.py, mutants S1-S4 (each caught). ~~Checked on the CPU only so far.~~
   2026-12-12, GTX 1050 Ti, Qwen3-0.6B: before the change a captured graph replayed without the decode (0 of 8 units
   equal to eager, whole-model logits cosine 0.3256, no error raised); after it, graph replay equals eager bit for
-  bit, official and v2; the side-stream race of the issue did not occur in either (df11-kernels
-  cuda/results/gtx1050ti_stream/SESSION.md). The idx8 path is checked on the CPU only.
+  bit, official and v2; our side-stream check saw no race in either, but a race injected on purpose did not show
+  in it either, so it could not have seen one (df11-kernels cuda/results/gtx1050ti_stream/SESSION.md,
+  gtx1050ti_stream_control/SESSION.md). The idx8 path is checked on the CPU only.
 - 2026-12-12 (REVIEW_2026-12-12.md C1): a model parameter that the checkpoint does not fill is an error even when no
   unexpected tensor is present; before, a checkpoint missing a weight (or a whole shard) loaded partially without
   error (tests/test_unexpected.py, U5-U6).
 - 2026-12-12 (C2): `DFLOAT11_DECODER` is validated at import; an unknown value (`V2`) selected the official kernel
-  silently (D4).
+  silently (mutant D4).
 - 2026-12-12 (C3): decoder_v2 copies its lookup tables on PyTorch's current stream, the stream its kernel runs on;
   they were copied on CuPy's default stream, not ordered with the launch on another stream (not observed on a GPU).
 - 2026-12-12 (C4): the three kernels (v2, idx8, `decode.ptx`) are loaded once per GPU, on first use there; they were
@@ -46,14 +47,22 @@ Evidence lives in [WeightLab/df11-kernels](https://github.com/WeightLab/df11-ker
 - 2026-12-12 (C8): a MoE checkpoint loaded into its base model (`bfloat16_model=Qwen3MoeModel`) finds its experts
   without the `model.` prefix, as transformers renames the other tensors; before, `get_submodule` raised
   AttributeError (test_into_the_base_model, L4). (C10) In the loader's pattern loop the tensor's name is no longer
-  overwritten, and the first matching pattern ends it (not tested).
+  overwritten, and the first matching pattern ends it.
+- 2026-12-12, GTX 1050 Ti, Qwen3-0.6B, at 2b738b0 (after C3, C4, C7): stream checks, the same tokens with v2 and the
+  official kernel with 28 of 28 modules the same bits, and the idx8 path 28 units bit for bit against the source
+  (df11-kernels cuda/results/gtx1050ti_head/SESSION.md).
+- 2026-12-12 (recheck): a DFloat11 unit with only some of its fields in the checkpoint (a unit split across shards,
+  one missing) is a load error; before, it loaded and failed at its first forward. The loader's message for experts
+  it cannot place names both causes. Tests added for the base-model checkpoint loaded into the full model (C8), two
+  patterns for one unit (C10), a pinned idx8 copy (C7), tables rebuilt on another GPU (C9), and each launch using its
+  own GPU's kernel and shared-memory opt-in (C4); mutants L5-L7, I4, S13-S16.
 - 2026-12-12 (C5, D19): `tests/test_loader.py`, the loader on transformers 5 on the CPU: a tiny Qwen3-MoE model
   compressed one unit per expert, loaded into the fused-experts model, logits bit-equal to the source model's, `gaps`
   padded (mutants L1-L3).
 - 2026-12-12 (REVIEW_2026-12-12.md D1-D20): repository renamed WeightLab/dfloat11-weightlab; README retitled, with
   install instructions for this repository (it is not on PyPI) and the scope of every figure; NOTICE lists the
   changed upstream files and `decoder_idx8.py`; `setup.py` version 0.5.0+weightlab.2, `url`, `license`, and the
-  `tests` package no longer installed; `.gitignore` back to upstream's entries.
+  `tests` package no longer installed; `.gitignore` back to upstream's (it had been cut on 2026-10-20).
 
 ## 0.5.0+weightlab.1 (2026-10-20)
 

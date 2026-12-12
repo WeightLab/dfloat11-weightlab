@@ -1,5 +1,6 @@
 """A faster decoder for DFloat11 units: df11_decode_fast2 (WeightLab/df11-kernels, MIT), compiled at run time by
-cupy (NVRTC on NVIDIA, hiprtc on AMD) and launched in place of decode.ptx by `dfloat11._decode_unit` when the decoder
+cupy (NVRTC on NVIDIA; the source also compiles with hiprtc on AMD, run there only as df11-kernels' HIP build, not
+in this package) and launched in place of decode.ptx by `dfloat11._decode_unit` when the decoder
 is "v2" (the default; `dfloat11.set_decoder("official")` or `DFloat11Model.from_pretrained(..., decoder="official")`
 selects the original kernel; the environment variable DFLOAT11_DECODER sets the default).
 
@@ -14,7 +15,8 @@ output_positions[block]. The `gaps` read of decode.cu one byte past the array is
 
 The per-module tables (multi_lut, multi_lut_prefix) are built on the host on first use and kept on the module, keyed by
 table bits and device, so a unit moved to another GPU rebuilds them; the launch arguments are cached next to them,
-keyed by every buffer's address and size. The kernel is compiled once per GPU.
+keyed by every buffer's address, the output pointer, the element count and the table bits. The kernel is compiled
+once per GPU.
 """
 
 import cupy as cp
@@ -327,7 +329,8 @@ def _tables(module, bits):
 
 def decode_unit(module, out_ptr, n_elements, bits=BITS):
     """Launch df11_decode_fast2 for one unit whose five DF11 buffers are on its device, writing n_elements BF16 values
-    at out_ptr (a device pointer). The launch arguments are cached on the module, keyed by every pointer and size."""
+    at out_ptr (a device pointer). The launch arguments are cached on the module, keyed by every pointer, the element
+    count and the table bits."""
     key = (
         module.luts.data_ptr(), module.encoded_exponent.data_ptr(), module.sign_mantissa.data_ptr(),
         module.output_positions.data_ptr(), module.gaps.data_ptr(), out_ptr, n_elements, bits,

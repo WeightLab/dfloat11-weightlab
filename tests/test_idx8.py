@@ -4,7 +4,7 @@ decoder choice, and a DFloat11 unit does not; prepare_unit converts the offloade
 and rejects blocks other than 64. The decoding itself is checked on a GPU against the source weights.
 
 Mutants (tests/MUTANTS.md): I1 words_be without the byte swap; I2 _decode_unit ignores idx8 units; I3 prepare_unit
-converts the GPU buffer even when the unit is offloaded.
+converts the GPU buffer even when the unit is offloaded; I4 the converted copy not pinned again (2026-12-12).
 
     python -m unittest tests.test_idx8
 """
@@ -83,6 +83,23 @@ class Idx8(unittest.TestCase):
         u = self._unit(idx8=True)
         self.I.prepare_unit(u)
         self.assertEqual(u.encoded_exponent.numel(), 20)
+
+    def test_prepare_keeps_a_pinned_copy_pinned(self):
+        """The converted offloaded copy is pinned again when the original was, and only then (REVIEW C7). Pinning
+        needs CUDA, so is_pinned and pin_memory are stood in."""
+        import unittest.mock
+
+        import torch
+        for was_pinned, want in ((True, [20]), (False, [])):
+            u, pinned = self._unit(idx8=True, offloaded=True), []
+
+            def pin(t):
+                pinned.append(t.numel())
+                return t
+            with unittest.mock.patch.object(torch.Tensor, "is_pinned", lambda t: was_pinned), \
+                    unittest.mock.patch.object(torch.Tensor, "pin_memory", pin):
+                self.I.prepare_unit(u)
+            self.assertEqual(pinned, want, f"original pinned: {was_pinned}")
 
     def test_prepare_rejects_other_blocks(self):
         with self.assertRaises(ValueError):
